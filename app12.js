@@ -4,7 +4,7 @@
 // Screens are drawn by quest12.js, Gym mode by gym11.js, the add-food sheet by builder11.js; navigation, sheets and
 // toasts live in ux12.js.
 (() => {
-  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v12g', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
+  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v12i', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
   const $ = id => document.getElementById(id);
   const M = () => window.CHADMotion;
   const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }), integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -62,6 +62,7 @@
       const entries = parsed.entries.filter(e => e && typeof e.id === 'string' && !ids.has(e.id) && ids.add(e.id) && typeof e.name === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.day) && valid(e.kcal, 1, 50000) && valid(e.protein, 0, 5000) && ['carbs', 'fat'].every(k => e[k] === undefined || valid(e[k], 0, 5000)));
       if (entries.length !== parsed.entries.length || (parsed.proteinGoal !== undefined && !valid(parsed.proteinGoal, 1, 5000))) throw new Error();
       if (parsed.planned12 !== undefined && (!parsed.planned12 || typeof parsed.planned12 !== 'object' || Array.isArray(parsed.planned12) || Object.entries(parsed.planned12).some(([key, items]) => !CHADUX.validDate(key) || !Array.isArray(items) || items.some(p => !validPlanned(p))))) throw new Error();
+      if (parsed.goto12 !== undefined && !validGoto(parsed.goto12)) throw new Error();
       migrate(raw, parsed);
       // Journals from before schema 5 (v4) keep the XP and goals they had, as v5-v10 did.
       const prior = parsed.legacyRewards || (parsed.schemaVersion !== 5 ? { xp: RECGame.derive(parsed, dayKey()).xp } : null);
@@ -140,7 +141,8 @@
       backward: s => { const items = planned(s, key).filter(p => p.id !== item.id); items.splice(Math.min(index, items.length), 0, item); return { ...withPlanned(s, key, items), entries: log ? s.entries.filter(e => e.id !== entry.id) : s.entries }; } });
   }
   function renderPlanned() {
-    const section = $('planned12'), list = $('planned12-list'), key = currentDay, items = planned(state, key);
+    // Plans belong to their day: a past day's leftovers stay stored but are not offered any more.
+    const section = $('planned12'), list = $('planned12-list'), key = currentDay, items = key < dayKey() ? [] : planned(state, key);
     section.hidden = !items.length;
     $('planned12-title').textContent = key === dayKey() ? 'Planned today' : 'Planned food';
     list.replaceChildren();
@@ -155,11 +157,110 @@
       row.append(text, tick); list.append(row);
     }
   }
+  /* ---- Go-tos: the day's tick-off meal list, first in the meal area. The template recurs every day; a tick is an
+     ordinary entry for that day tagged with the go-to's id, so totals, Recently eaten and Undo work as for any food.
+     journal.goto12 exists only once the list is edited; until then the default below is used (journals stay as
+     they were). Items sharing a group are "pick one": logging one hides the others until it is un-ticked. ---- */
+  const GOTO_DEFAULT = [
+    { id: 'g-lunch', name: '½ Coles roast chicken + steam-veg bag', when: 'Lunch · 12–1 pm', meal: 'Lunch', kcal: 650, p: 75, c: 15, f: 32 },
+    { id: 'g-pregym', name: 'Banana + protein milk', when: 'Pre-gym · 2:30 pm', meal: 'Snacks', kcal: 305, p: 31, c: 50, f: 3 },
+    { id: 'g-steak', name: 'K-Roo sizzle steak 400 g', when: 'Dinner · 7:30 pm', meal: 'Dinner', kcal: 480, p: 88, c: 2, f: 12, group: 'dinner' },
+    { id: 'g-chicken', name: '½ Coles roast chicken', when: 'Dinner · 7:30 pm', meal: 'Dinner', kcal: 600, p: 70, c: 0, f: 34, group: 'dinner' },
+    { id: 'g-tuna', name: '2 tuna cans (95 g) + microwave rice 125 g', when: 'Dinner · 7:30 pm', meal: 'Dinner', kcal: 420, p: 46, c: 42, f: 6, group: 'dinner' },
+    { id: 'g-dessert', name: '2 YoPRO + ½ punnet raspberries', when: 'Dessert · 8:30–9 pm', meal: 'Snacks', kcal: 215, p: 31, c: 19, f: 2 },
+    { id: 'g-bed', name: 'Protein milk', when: 'Bed', meal: 'Snacks', kcal: 200, p: 30, c: 15, f: 3, under: 220 }
+  ];
+  const GOTO_MEALS = ['Lunch', 'Dinner', 'Snacks', 'Breakfast'];
+  const validGoto = g => g && typeof g === 'object' && !Array.isArray(g) && Array.isArray(g.items) && g.items.length <= 30 && new Set(g.items.map(i => i?.id)).size === g.items.length && g.items.every(i => i && typeof i.id === 'string' && typeof i.name === 'string' && i.name.trim() && i.name.length <= 80 && valid(i.kcal, 1, 50000) && valid(i.p, 0, 5000) && ['c', 'f'].every(k => i[k] === undefined || valid(i[k], 0, 5000)) && (i.when === undefined || (typeof i.when === 'string' && i.when.length <= 40)) && (i.meal === undefined || GOTO_MEALS.includes(i.meal)) && (i.group === undefined || typeof i.group === 'string') && (i.under === undefined || valid(i.under, 1, 5000)));
+  const gotoItems = s => (validGoto(s.goto12) ? s.goto12.items : GOTO_DEFAULT);
+  const gotoEntry = (s, key, id) => s.entries.find(e => e.day === key && e.goto === id);
+  // The list as rows: a lone item, or a pick-one group of consecutive items.
+  function gotoSlots(items) {
+    const out = [];
+    for (const item of items) { const last = out[out.length - 1]; if (item.group && last?.group === item.group) last.items.push(item); else out.push({ group: item.group, items: [item] }); }
+    return out;
+  }
+  let gotoTap = { id: '', t: 0 };
+  function tickGoto(item, key, e) {
+    const t = e?.timeStamp || 0;
+    if (gotoTap.id === item.id && t && t >= gotoTap.t && t - gotoTap.t < 400) return false;   // a fast second tap is a slip
+    gotoTap = { id: item.id, t };
+    const had = gotoEntry(state, key, item.id);
+    if (had) {
+      const index = state.entries.indexOf(had);
+      return change({ label: item.name + ' un-ticked', day: key, kind: 'off',
+        forward: s => ({ ...s, entries: s.entries.filter(x => x.id !== had.id) }),
+        backward: s => ({ ...s, entries: s.entries.some(x => x.id === had.id) ? s.entries : restoreAt(s.entries, [{ e: had, i: index }]) }) });
+    }
+    if (item.group && gotoItems(state).some(o => o.group === item.group && gotoEntry(state, key, o.id))) return false;   // one per group
+    const entry = { id: 'goto-' + newId(), day: key, name: item.name, kcal: item.kcal, protein: item.p, carbs: item.c ?? 0, fat: item.f ?? 0, at: new Date().toISOString(), meal: item.meal || defaultMeal(), source: 'goto', goto: item.id };
+    M()?.mark(`#goto12 [data-goto="${item.id}"]`, 'just-on');
+    return change({ label: item.name + ' · ' + whole(item.kcal) + ' kcal', day: key,
+      forward: s => ({ ...s, entries: [...s.entries.filter(x => x.id !== entry.id), entry] }),
+      backward: s => ({ ...s, entries: s.entries.filter(x => x.id !== entry.id) }) });
+  }
+  // Template edits are reversible too; logged food is never touched by them.
+  function setGoto(items, label) {
+    const before = state.goto12;
+    return change({ label, kind: 'save', forward: s => ({ ...s, goto12: { items } }), backward: s => assign(s, { goto12: before }) });
+  }
+  function editGoto(item) {
+    const items = gotoItems(state), index = items.findIndex(i => i.id === item.id), form = node('form', 'ch-goto__form');
+    const field = (label, name, value, type = 'number') => { const l = node('label', 'ch-field'), input = node('input'); input.name = name; input.id = 'goto-edit-' + name; input.type = type; input.value = value ?? ''; if (type === 'number') { input.inputMode = 'decimal'; input.min = '0'; input.step = 'any'; } else input.maxLength = name === 'when' ? 40 : 80; l.append(node('span', '', label), input); return l; };
+    form.append(field('Name', 'name', item.name, 'text'), field('Time', 'when', item.when, 'text'), field('kcal', 'kcal', item.kcal), field('Protein g', 'p', item.p), field('Carbs g', 'c', item.c ?? 0), field('Fat g', 'f', item.f ?? 0));
+    const btn = (text, cls, id, fn) => { const b = node('button', 'ch-btn ch-btn--block ' + cls, text); b.type = 'button'; b.id = id; b.onclick = fn; return b; };
+    const saveB = btn('Save', 'ch-btn--primary', 'goto-edit-save', () => {
+      const v = Object.fromEntries(new FormData(form)), next = { ...item, name: String(v.name || '').trim().slice(0, 80), when: String(v.when || '').trim().slice(0, 40), kcal: Number(v.kcal), p: Number(v.p), c: Number(v.c), f: Number(v.f) };
+      if (!next.when) delete next.when;
+      const list = items.map(i => (i.id === item.id ? next : i));
+      if (!validGoto({ items: list })) { message('Check the name and numbers (kcal at least 1).', true); return; }
+      CHADUX.closeSheets(); setGoto(list, 'Go-to saved');
+    });
+    const up = btn('Move up', '', 'goto-edit-up', () => { if (index < 1) return; const list = items.slice(); [list[index - 1], list[index]] = [list[index], list[index - 1]]; CHADUX.closeSheets(); setGoto(list, 'Go-to moved'); });
+    up.disabled = index < 1;
+    const remove = btn('Remove from go-tos', 'ch-link--danger', 'goto-edit-remove', () => { CHADUX.closeSheets(); setGoto(items.filter(i => i.id !== item.id), 'Go-to removed'); });
+    const nodes = [form, saveB, up, remove];
+    if (state.goto12) nodes.push(btn('Reset to the default list', '', 'goto-edit-reset', () => { CHADUX.closeSheets(); const before = state.goto12; change({ label: 'Go-tos reset', kind: 'save', forward: s => assign(s, { goto12: undefined }), backward: s => assign(s, { goto12: before }) }); }));
+    CHADUX.detail('Edit go-to', nodes);
+  }
+  function renderGoto() {
+    const section = $('goto12'), list = $('goto12-list'), key = currentDay, items = gotoItems(state), slots = gotoSlots(items);
+    if (!section) return;
+    section.hidden = !items.length;
+    const ticked = items.map(i => gotoEntry(state, key, i.id)).filter(Boolean), sum = totals(ticked);
+    const doneSlots = slots.filter(sl => sl.items.some(i => gotoEntry(state, key, i.id))).length;
+    $('goto12-sum').textContent = doneSlots + ' of ' + slots.length + ' done · ' + whole(sum.kcal) + ' kcal · ' + whole(sum.protein) + ' g P';
+    const dayProtein = state.entries.filter(e => e.day === key).reduce((n, e) => n + e.protein, 0);
+    list.replaceChildren();
+    for (const sl of slots) {
+      const picked = sl.group ? sl.items.find(i => gotoEntry(state, key, i.id)) : null;
+      if (sl.group) {
+        const h = node('li', 'ch-goto__group', (sl.items[0].when ? sl.items[0].when + ' · ' : '') + (picked ? 'picked' : 'pick one'));
+        h.setAttribute('aria-hidden', 'true'); list.append(h);
+      }
+      for (const item of sl.items) {
+        if (picked && picked !== item) continue;   // the rest of a pick-one group collapses until it is un-ticked
+        const on = !!gotoEntry(state, key, item.id), li = node('li', 'ch-goto__item'), b = node('button', 'ch-goto__row' + (on ? ' is-done' : '')), text = node('span', 'ch-goto__text'), tick = node('span', 'ch-goto__tick');
+        b.type = 'button'; b.dataset.goto = item.id; b.setAttribute('aria-pressed', String(on));
+        const meta = [sl.group ? '' : item.when, whole(item.kcal) + ' kcal', whole(item.p) + ' g P'].filter(Boolean).join(' · ');
+        text.append(node('b', '', item.name), node('small', '', meta));
+        if (item.under) {
+          const have = dayProtein - (on ? item.p : 0), hint = node('small', 'ch-goto__hint' + (have < item.under ? ' is-go' : ''), have < item.under ? 'You’re at ' + whole(have) + ' g — have it' : 'Skip — you’re at ' + whole(have) + ' g');
+          hint.dataset.gotoHint = have < item.under ? 'have' : 'skip'; text.append(hint);
+        }
+        tick.setAttribute('aria-hidden', 'true'); tick.innerHTML = glyph('check', 20);
+        b.setAttribute('aria-label', (on ? 'Done: ' : 'Tick off ') + item.name + ', ' + whole(item.kcal) + ' kcal, ' + whole(item.p) + ' g protein' + (on ? '. Tap to un-tick' : '') + '. Hold to edit');
+        b.onclick = e => tickGoto(item, key, e);
+        CHADQuest.longPress?.(b, () => editGoto(item));
+        b.append(text, tick); li.append(b); list.append(li);
+      }
+    }
+  }
   // Merge backups, keeping existing values and IDs on conflicts. Device settings never enter this path.
   function importBackup(raw) {
     const incoming = raw?.journal;
     const safeObject = v => v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, x]) => !['__proto__', 'constructor', 'prototype'].includes(k) && (x === null || typeof x !== 'object' || (Array.isArray(x) ? x.every(y => y === null || typeof y !== 'object' || safeObject(y)) : safeObject(x))));
-    if (!safeObject(incoming) || !valid(incoming.target, 1, 50000) || !Array.isArray(incoming.entries) || incoming.entries.some(e => !e || typeof e.id !== 'string' || typeof e.name !== 'string' || !CHADUX.validDate(e.day) || !valid(e.kcal, 1, 50000) || !valid(e.protein, 0, 5000) || ['carbs', 'fat'].some(k => e[k] !== undefined && !valid(e[k], 0, 5000))) || (incoming.planned12 !== undefined && (!safeObject(incoming.planned12) || Object.entries(incoming.planned12).some(([key, items]) => !CHADUX.validDate(key) || !Array.isArray(items) || items.some(p => !validPlanned(p)))))) throw Error('Invalid journal backup. Nothing was changed.');
+    if (!safeObject(incoming) || !valid(incoming.target, 1, 50000) || !Array.isArray(incoming.entries) || incoming.entries.some(e => !e || typeof e.id !== 'string' || typeof e.name !== 'string' || !CHADUX.validDate(e.day) || !valid(e.kcal, 1, 50000) || !valid(e.protein, 0, 5000) || ['carbs', 'fat'].some(k => e[k] !== undefined && !valid(e[k], 0, 5000))) || (incoming.planned12 !== undefined && (!safeObject(incoming.planned12) || Object.entries(incoming.planned12).some(([key, items]) => !CHADUX.validDate(key) || !Array.isArray(items) || items.some(p => !validPlanned(p))))) || (incoming.goto12 !== undefined && !validGoto(incoming.goto12))) throw Error('Invalid journal backup. Nothing was changed.');
     const merge = (a, b) => {
       if (Array.isArray(a) && Array.isArray(b)) { const out = a.slice(); for (const v of b) if (!out.some(x => v?.id ? x?.id === v.id : JSON.stringify(x) === JSON.stringify(v))) out.push(v); return out; }
       if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) { const out = { ...a }; for (const k of Object.keys(b)) out[k] = k in a ? merge(a[k], b[k]) : b[k]; return out; }
@@ -251,6 +352,7 @@
     renderLeft(goals, totals(entries));
     CHADQuest.render(state, { save, change, showView, message, celebrate, refresh: render, patchDay, restoreAt, assign, shape, key: currentDay, logFavourite, defaultMeal });
     CHADUX?.render(state);
+    renderGoto();
     renderPlanned();
     window.CHADScan12?.render();
     for (const selector of restore) { const target = document.querySelector(selector); if (target) { target.focus({ preventScroll: true }); break; } }

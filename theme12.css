@@ -1979,3 +1979,29 @@ dialog.ch-cam::backdrop{ background:#000 }
 .ch-planned__text small{ color:var(--ch-muted); font-size:13px }
 .ch-planned__tick{ flex:0 0 48px; width:48px; height:48px; border:1px solid var(--ch-line); border-radius:50%; background:var(--ch-surface); color:var(--ch-text); display:grid; place-items:center }
 .ch-nut__later,.ch-bld__later{ grid-column:1/-1; min-height:48px }
+
+/* Go-tos: the day's tick-off list, first in the meal area. One tap ticks (logs), tap again un-ticks; hold to edit. */
+.ch-goto{ margin:16px 0; padding:8px 16px; border-radius:24px; background:var(--ch-surface); box-shadow:var(--ch-shadow),var(--ch-edge) }
+.ch-goto__head{ display:flex; align-items:baseline; justify-content:space-between; gap:12px; padding-top:8px; flex-wrap:wrap }
+.ch-goto__sum{ margin:0; color:var(--ch-muted); font-size:13px; font-variant-numeric:tabular-nums }
+.ch-goto__list{ list-style:none; margin:4px 0 0; padding:0 }
+.ch-goto__group{ padding:12px 0 2px; color:var(--ch-muted); font-size:12px; font-weight:600; letter-spacing:.02em }
+.ch-goto__item + .ch-goto__item .ch-goto__row{ border-top:1px solid var(--ch-line) }
+.ch-goto__row{ display:flex; align-items:center; gap:12px; width:100%; min-height:56px; padding:8px 0; border:0; background:none; color:var(--ch-text); font:inherit; text-align:left; touch-action:pan-y; -webkit-tap-highlight-color:transparent; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none }
+.ch-goto__text{ display:grid; gap:2px; min-width:0; flex:1 }
+.ch-goto__text b{ font-size:15px; font-weight:600; overflow-wrap:anywhere }
+.ch-goto__text small{ color:var(--ch-muted); font-size:13px }
+.ch-goto__hint{ font-weight:600 }
+.ch-goto__hint.is-go{ color:var(--ch-gold-text) }
+.ch-goto__tick{ flex:0 0 44px; width:44px; height:44px; border:1.5px solid var(--ch-line); border-radius:50%; display:grid; place-items:center; color:transparent; transition:background .2s var(--ch-ease),color .2s var(--ch-ease) }
+.ch-goto__row.is-done .ch-goto__tick{ border-color:transparent; background:linear-gradient(160deg,var(--ch-done-1),var(--ch-done-2)); color:var(--ch-on-done) }
+.ch-goto__row.is-done .ch-goto__text{ opacity:.62 }
+.ch-goto__row.is-done .ch-goto__text b{ text-decoration:line-through; text-decoration-thickness:1px }
+.ch-goto__row.just-on .ch-goto__tick{ animation:ch-tick-in .55s var(--ch-spring) both }
+.ch-goto__row:focus-visible{ outline:2px solid var(--ch-blue); outline-offset:2px; border-radius:12px }
+.ch-goto__form{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px }
+.ch-goto__form .ch-field:nth-child(-n+2){ grid-column:1/-1 }
+.ch-goto__form .ch-field{ display:grid; gap:4px; font-size:13px; color:var(--ch-muted) }
+.ch-goto__form input{ min-height:44px; padding:0 12px; border:1px solid var(--ch-line); border-radius:12px; background:var(--ch-surface-2); color:var(--ch-text); font:inherit; font-size:16px }
+#detail-content > .ch-btn + .ch-btn{ margin-top:8px }
+@media (prefers-reduced-motion:reduce){ .ch-goto__row.just-on .ch-goto__tick{ animation:none } .ch-goto__tick{ transition:none } }

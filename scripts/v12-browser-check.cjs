@@ -91,7 +91,7 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     assert.equal(await now(), 'meal:L', 'water done early: still lunch'); assert.equal(await page.locator('#water12.is-full').count(), 1); assert.match(await page.locator('#water12').innerText(), /4\.5\s*\/ 4\.5 L[\s\S]*Goal hit/);
     // Noon: lunch, its three options (the two go-tos pinned first), no breakfast anywhere.
     await fresh(); await at('2026-11-24T12:00:00+09:30');
-    assert.equal(await now(), 'meal:L'); assert.doesNotMatch(await page.locator('#today').innerText(), /breakfast|pre-gym/i);
+    assert.equal(await now(), 'meal:L'); assert.doesNotMatch(await page.locator('#today').evaluate(e => { const c = e.cloneNode(true); c.querySelector('#goto12')?.remove(); return c.textContent; }), /breakfast|pre-gym/i);   // the plan has none; the v12i go-to list names its own pre-gym snack
     assert.deepEqual(await page.locator('#now .ch-opt').evaluateAll(n => n.map(e => [e.querySelector('.meal-pick').dataset.tier, e.classList.contains('is-pinned')])), [['S', true], ['M', true], ['F', false]]);
     assert.match(await page.locator('#now [data-tier=S]').innerText(), /Strict[\s\S]*Nando's ½ PERi chicken[\s\S]*715[\s\S]*kcal[\s\S]*108[\s\S]*g protein/i);
     assert.match(await page.locator('#now [data-tier=M]').innerText(), /Gochi \+ 4 Nando's tenders[\s\S]*445[\s\S]*71/);

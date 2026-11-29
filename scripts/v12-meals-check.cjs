@@ -66,7 +66,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
     // 1. Lunch: the two go-tos pinned first, then Free; yesterday's go-to says so on its card (no extra button).
     assert.deepEqual(await page.evaluate(() => CHADPlan.map(s => s.name)), ['Lunch', 'Dinner', 'Snack']);
-    assert.doesNotMatch(await page.locator('#today').innerText(), /breakfast|pre-gym/i);
+    assert.doesNotMatch(await page.locator('#today').evaluate(e => { const c = e.cloneNode(true); c.querySelector('#goto12')?.remove(); return c.textContent; }), /breakfast|pre-gym/i);   // the plan has none; the v12i go-to list names its own pre-gym snack
     assert.equal(await page.locator('#now').getAttribute('data-meal-slot'), 'L');
     assert.deepEqual(await page.locator('#now .ch-opt').evaluateAll(n => n.map(e => [e.querySelector('.meal-pick').dataset.tier, e.classList.contains('is-pinned')])), [['S', true], ['M', true], ['F', false]]);
     assert.equal(await page.locator('#now [data-yesterday]').getAttribute('data-tier'), 'S'); assert.match(await page.locator('#now [data-yesterday]').innerText(), /Same as yesterday[\s\S]*Nando's ½ PERi chicken/i);
