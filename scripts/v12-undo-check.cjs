@@ -65,7 +65,11 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
 
     // The hero: a tap shows what was eaten, a second tap what is left. A view, never a change: nothing written, no Undo.
     const raw = () => page.evaluate(() => localStorage.getItem('rec-calories-v1'));
+    // v13: the focal card (#today13) sits above the hero and says kcal left and protein left; the hero stays as a slim row under it.
     const stored = await raw(); await page.evaluate(() => CHADUX.hideToast(true));
+    assert.equal(await page.locator('#today13').isVisible(), true, 'the focal card is on screen');
+    assert.match(await page.locator('#today13 .t13__kcal').innerText(), /^1,398\s+kcal left$/, 'the focal card shows kcal left');
+    assert.match(await page.locator('#today13 .t13__focus').innerText(), /Protein left\s+180\s*g/i, 'and protein left, biggest');
     await tap(page.locator('#left-line'));
     assert.equal(await page.locator('#left-line').getAttribute('aria-pressed'), 'true'); assert.match(await page.locator('#remaining-label').innerText(), /^Calories eaten$/i);
     assert.match(await page.locator('#phase-line').innerText(), /^of 1,900 kcal$/i); assert.match(await page.locator('#protein-left-label').innerText(), /^Protein eaten$/i);

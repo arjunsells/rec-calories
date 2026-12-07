@@ -47,8 +47,8 @@
 .t13more{ display:grid; gap:12px; padding:14px 16px; border-radius:18px; border:1px solid var(--ch-line); background:var(--ch-surface); color:var(--ch-text) }
 .t13w{ display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:8px; margin:0 }
 .t13w__label{ font-size:15px; font-weight:600 }
-.t13w__input{ min-height:44px; width:100%; min-width:0; box-sizing:border-box; padding:0 12px; border-radius:10px; border:1px solid var(--ch-line); background:var(--ch-surface-2,transparent); color:var(--ch-text); font:500 16px var(--t13-body); font-variant-numeric:tabular-nums; text-align:right }
-.t13w__save{ min-height:44px; min-width:72px; padding:0 14px; border-radius:10px; border:1px solid var(--ch-line); background:transparent; color:var(--ch-text); font:600 15px var(--t13-body); cursor:pointer }
+.t13w__input{ min-height:48px; width:100%; min-width:0; box-sizing:border-box; padding:0 12px; border-radius:10px; border:1px solid var(--ch-line); background:var(--ch-surface-2,transparent); color:var(--ch-text); font:500 16px var(--t13-body); font-variant-numeric:tabular-nums; text-align:right }
+.t13w__save{ min-height:48px; min-width:72px; padding:0 14px; border-radius:10px; border:1px solid var(--ch-line); background:transparent; color:var(--ch-text); font:600 15px var(--t13-body); cursor:pointer }
 .t13s{ display:grid; gap:8px }
 .t13s__row{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; font-size:14px; color:var(--ch-muted) }
 .t13s__row b{ color:var(--ch-text); font-weight:650; font-variant-numeric:tabular-nums }
@@ -80,10 +80,8 @@
   .t13__kcal b{ font-size:28px }
 }
 
-/* Integration (v13): one focal point. The focal card already says protein left and kcal left, so the old kcal hero
-   and the protein ring card would repeat them. Carbs and fat keep their rings, two across. */
-#first > #left-line, #macros > #protein-card { display: none; }
-#macros.ch-macro3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* Integration (v13): the focal card is the one big number. The kcal ring, the protein/carbs/fat rings, the tap to
+   flip between left and eaten, and the phase hint stay as the slim rows styled above (brief: preserve the rings). */
 
 /* Integration (v13): one yellow action per screen. Today's yellow is Log meal, so the session Start is quiet. */
 #now .ch-btn.ch-btn--go { background: transparent; color: var(--ch-text, inherit); box-shadow: inset 0 0 0 1px var(--ch-line, rgba(6,6,6,.15)); }

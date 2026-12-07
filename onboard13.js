@@ -11,9 +11,10 @@
   const hasJournal = () => { try { const j = JSON.parse(localStorage.getItem('rec-calories-v1') || 'null'); return !!(j && Array.isArray(j.entries) && (j.entries.length || j.questsV5 || j.workouts || j.goto12)); } catch { return false; } };
   const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   const ios = () => /iPhone|iPad|iPod/.test(navigator.userAgent);
+  let held = null;                                                // existing install whose storage is full: m1 for this session
   function profile() {
     let p = read();
-    if (!p && hasJournal()) { write('m1'); p = read(); }          // existing install: Arjunsells, no picker
+    if (!p && hasJournal()) { write('m1'); p = read() || (held = { memberId: 'm1', at: null }); }   // existing install: Arjunsells, no picker (even when storage is full)
     return p;
   }
   function show() {
@@ -36,6 +37,6 @@
     root.querySelector('button')?.focus({ preventScroll: true });
   }
   const p = profile();
-  window.CHADProfile13 = { get: () => read(), name: id => (PEOPLE.find(x => x[0] === id) || [])[1] || null, people: PEOPLE.slice() };
+  window.CHADProfile13 = { get: () => read() || held, name: id => (PEOPLE.find(x => x[0] === id) || [])[1] || null, people: PEOPLE.slice() };
   if (!p) { document.documentElement.classList.add('ob13-on'); if (document.body) show(); else addEventListener('DOMContentLoaded', show, { once: true }); }
 })();

@@ -169,7 +169,7 @@ const WORDS = { name: 'Described chicken salad', kcal: 380, protein_g: 42, carbs
     assert.match(await page.locator('#n12-oil').textContent(), /1 added/);
     // Grams typed key by key: the field keeps focus and the totals follow.
     const chicken = page.getByLabel('Grams of Chicken', { exact: true });
-    await chicken.click(); await chicken.press('Control+A'); await chicken.pressSequentially('400', { delay: 40 });
+    await chicken.click(); await chicken.press('ControlOrMeta+A'); await chicken.pressSequentially('400', { delay: 40 });
     assert.equal(await chicken.evaluate(e => e === document.activeElement), true, 'typing grams is never interrupted');
     assert.equal(await chicken.inputValue(), '400'); assert.equal(await value(page, 'n12-kcal'), '1120');
     await page.getByRole('button', { name: 'Remove Rice', exact: true }).click(); assert.equal(await value(page, 'n12-kcal'), '920');

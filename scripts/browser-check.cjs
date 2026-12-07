@@ -15,6 +15,8 @@ const product = { code: '9300652010794', product_name: 'Weet-Bix synthetic QA', 
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: 'light', reducedMotion: 'reduce' });
     await context.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: undefined }));
+    // v13: a blank profile opens the first-run name picker over the page; this suite starts as member m1 (synthetic).
+    await context.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });
     const page = await context.newPage();
     const off = [], away = [];
     page.on('request', r => { const url = r.url(); if (/^https?:/.test(url) && !url.startsWith(APP)) away.push(url); });
@@ -239,13 +241,16 @@ const product = { code: '9300652010794', product_name: 'Weet-Bix synthetic QA', 
     fs.mkdirSync(shots, { recursive: true });
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     for (const id of ['left-line', 'remaining', 'protein-left']) { const box = await page.locator('#' + id).boundingBox(); assert.ok(box && box.y >= 0 && box.y + box.height <= 844, id + ' on the first screen'); }
+    // v13: the focal card (protein left, kcal left) sits above the slim hero; both fit on the first screen.
+    assert.deepEqual(await page.evaluate(() => [document.querySelector('#today13 .t13__big').textContent, document.querySelector('#today13 .t13__kcal').textContent]), ['220g', '1,900 kcal left']);
+    for (const sel of ['#today13 .t13__big', '#today13 .t13__kcal']) { const box = await page.locator(sel).boundingBox(); assert.ok(box && box.y >= 0 && box.y + box.height <= 844, sel + ' on the first screen'); }
     await page.screenshot({ path: path.join(shots, 'empty-today-light.png') });
     const lightBg = await page.locator('body').evaluate(e => getComputedStyle(e).backgroundColor);
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     assert.notEqual(lightBg, await page.locator('body').evaluate(e => getComputedStyle(e).backgroundColor));
     await page.screenshot({ path: path.join(shots, 'empty-today-dark.png') });
     await context.setOffline(true); await page.reload();
-    assert.equal(await page.title(), 'CHAD'); assert.equal(await page.locator('#remaining').innerText(), '1,900');
+    assert.equal(await page.title(), 'CHAD'); assert.equal(await page.locator('#remaining').innerText(), '1,900'); assert.equal(await page.locator('#today13 .t13__kcal').textContent(), '1,900 kcal left', 'v13 focal card offline');
     // The barcode reader loads on demand from the offline shell.
     assert.equal(await page.evaluate(async () => { await CHADFood.loadScanner(); return typeof ZXingBrowser.BrowserMultiFormatOneDReader; }), 'function');
     assert.equal(await page.evaluate(() => typeof CHADFood.startScanner), 'function');
@@ -260,6 +265,6 @@ const product = { code: '9300652010794', product_name: 'Weet-Bix synthetic QA', 
     assert.equal(await page.locator('#n12-name').inputValue(), 'synthetic new food');
     assert.deepEqual(errors, []);
     await context.setOffline(false); await context.close();
-    console.log('PASS: mobile 390x844 light/dark, no unexpected JS/console errors; Ask AI without AI (the camera\'s other ways, no key nag, Escape back to the sheet, words attempt the built-in proxy without a token and show Search / Describe it / Advanced after rejection, Discard back to the sheet); barcode through the sheet into the nutrition card (P/C/F, servings scaling weight and kcal, Add to meal, Log as other food by weight) and cached; search in the sheet (one request per pause, Enter shares it, kept on the device, live after a pause); Recently eaten (kcal and P/C/F, newest first, card with Log again and Delete with Undo); recent foods first; Type it; own-key fallback in Settings: mocked photo (system camera, JPEG, ingredient grams scale, an empty fat counts as 0) and words through the camera, 401 ("OpenAI didn’t accept your key", AI settings → the key field) and bad JSON end in the friendly card with the photo kept, a closed card waits in Recently eaten, Discard with Undo, drafts leave the device store; legacy journal kept (appVersion 12, v11 backup); the hero on the first screen; offline shell with on-demand scanner; offline search: no request, an honest note, the foods here, Type it with the words; screenshots ' + shots);
+    console.log('PASS: mobile 390x844 light/dark, no unexpected JS/console errors; Ask AI without AI (the camera\'s other ways, no key nag, Escape back to the sheet, words attempt the built-in proxy without a token and show Search / Describe it / Advanced after rejection, Discard back to the sheet); barcode through the sheet into the nutrition card (P/C/F, servings scaling weight and kcal, Add to meal, Log as other food by weight) and cached; search in the sheet (one request per pause, Enter shares it, kept on the device, live after a pause); Recently eaten (kcal and P/C/F, newest first, card with Log again and Delete with Undo); recent foods first; Type it; own-key fallback in Settings: mocked photo (system camera, JPEG, ingredient grams scale, an empty fat counts as 0) and words through the camera, 401 ("OpenAI didn’t accept your key", AI settings → the key field) and bad JSON end in the friendly card with the photo kept, a closed card waits in Recently eaten, Discard with Undo, drafts leave the device store; legacy journal kept (appVersion 12, v11 backup); the hero and the v13 focal card (protein and kcal left) on the first screen; offline shell with on-demand scanner; offline search: no request, an honest note, the foods here, Type it with the words; screenshots ' + shots);
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

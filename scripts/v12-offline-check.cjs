@@ -16,7 +16,7 @@ const OFFLINE = 'Can’t reach your PC. Is Tailscale on and the PC awake?';
     await context.route('**/estimate', async route => { if (!online) return route.abort('internetdisconnected'); calls++; await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ name: 'Synthetic offline plate', kcal: 520, protein_g: 44, carbs_g: 50, fat_g: 14, items: [] }) }); });
     await context.addInitScript(origin => {
       Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: undefined });
-      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('chad.aiProxyUrl', origin); localStorage.setItem('chad.aiProxyToken', 'synthetic-offline-token'); }
+      if (!sessionStorage.getItem('seeded')) { sessionStorage.setItem('seeded', '1'); localStorage.setItem('chad.aiProxyUrl', origin); localStorage.setItem('chad.aiProxyToken', 'synthetic-offline-token'); localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); }   // v13: this phone's profile is already picked (no first-run name picker)
     }, ORIGIN);
     await context.clock.install({ time: new Date('2026-11-24T12:20:00+09:30') });
     const page = await context.newPage(), errors = watch(page, t => /Failed to load resource|net::ERR/.test(t));

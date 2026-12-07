@@ -60,6 +60,15 @@
   }
 
   /* ---- toast: one line, one action, within thumb reach ---- */
+  // v13: while the first-run name pick (onboard13.js) covers the app, a toast (a setup link's "AI connected" with Undo)
+  // waits behind it, and its countdown starts again in full once a name is picked.
+  let toastLife = 6000;
+  const covered = () => document.documentElement.classList.contains('ob13-on');
+  function expireToast() { if (covered()) { undoTimer = setTimeout(expireToast, 500); return; } hideToast(); }
+  document.addEventListener('chad:profile', () => {
+    const bar = $('undo-toast'); if (!bar || bar.hidden) return;
+    clearTimeout(undoTimer); bar.hidden = true; void bar.offsetWidth; bar.hidden = false; undoTimer = setTimeout(expireToast, toastLife);
+  });
   function hideToast(instant) {
     const bar = $('undo-toast');
     clearTimeout(undoTimer); clearTimeout(leaveTimer); clearTimeout(armTimer);
@@ -86,7 +95,7 @@
     const life = options.life || 6000;
     bar.style.setProperty('--life', life / 1000 + 's');
     bar.hidden = true; void bar.offsetWidth; bar.hidden = false;          // restart the entrance and the countdown
-    undoTimer = setTimeout(hideToast, life);
+    toastLife = life; undoTimer = setTimeout(expireToast, life);
   }
 
   /* ---- sheets: one at a time ---- */
@@ -153,7 +162,7 @@
   function detail(title, nodes) { closeSheets(); $('detail-title').textContent = title; $('detail-content').replaceChildren(...nodes); show($('detail-sheet')); }
 
   const HELP = [
-    ['Today', ['The big card is the calories left today, with protein, carbs and fat left under it. Tap it to see what you have eaten instead.', 'Water is one tap (+500 mL). Under it is the one thing to do now, on Darwin time: lunch until 4 pm, the gym 4–6:30 pm, then dinner. Recently eaten lists the day’s food: tap one to change it.']],
+    ['Today', ['The big card is the protein left today, with the calories left under it and the next go-to to log. Carbs and fat left are on the cards below it.', 'Water is one tap (+500 mL). Under it is the one thing to do now, on Darwin time: lunch until 4 pm, the gym 4–6:30 pm, then dinner. Recently eaten lists the day’s food: tap one to change it.']],
     ['Photos', ['The round + opens the camera. Take a photo: it is analysed in the background and lands in Recently eaten. Check it, change servings or ingredients, then Done. Barcode, Food label, Gallery, Search food, Saved and Describe it are on the same screen.', 'Photos stay on this device. If the AI is offline, search or describe the food instead; the photo waits for a retry.']],
     ['Logging and Undo', ['One tap logs a meal, a bottle of water or a favourite. Tap a logged meal again to remove it. Every change shows Undo for six seconds, and Undo offers Redo.', 'Custom and + Food open the add-food sheet: search, Ask AI, barcode, or type it in, with recent foods and favourites below.']],
     ['Gym', ['Start opens Gym mode: one exercise at a time, kg and reps filled in from last time, one tap logs a set and starts the rest timer. The screen stays awake, it works offline, and a closed app comes back to the same exercise.']],

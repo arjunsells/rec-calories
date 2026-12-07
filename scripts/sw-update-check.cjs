@@ -12,7 +12,11 @@ let phase = 'v11';        // v11 -> v12 (deploy) -> v13 -> v14 (pretend future r
 // Unchanged shared modules remain byte-identical to v11. scan9.js (v12d) and builder11.js
 // (v12g planning) are updated in place. Cache generations keep the old page/module together
 // until takeover. Verify both versions' cached bytes across that transition below.
-const changedShared = new Set(['./scan9.js', './builder11.js']);
+// v13 recolours manifest.webmanifest in place (Dreamnalot #060606). Safe for the same reason: every release has its own
+// cache name, the new worker installs with cache:'reload' into that new cache, and the old worker keeps answering with its
+// own copy until takeover, so the worst case is the old theme colour until the one automatic reload. The manifest is not a
+// script or style, so it can never mix old and new code. scripts/v13-upgrade-check.cjs covers the real v12i -> v13 path.
+const changedShared = new Set(['./scan9.js', './builder11.js', './manifest.webmanifest']);
 const oldShell = [...text(oldFile('sw.js')).match(/^const SHELL = (.+);$/m)[1].matchAll(/'([^']+)'/g)].map(m => m[1]), newShell = shellFiles();
 const page12 = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<(?:script|link)[^>]+(?:src|href)="([^"]+)"/g)].map(m => m[1]);
 for (const url of page12.filter(u => oldShell.includes(u) && !changedShared.has(u) && /\.(js|css)$/.test(u))) assert.equal(text(fs.readFileSync(path.join(root, url))), text(oldFile(url.slice(2))), url + ' is cached by the v11 worker, so it must not change without a new name');
@@ -58,6 +62,7 @@ const handler = (pathname, res) => {
     phase = 'v12'; await page.evaluate(() => { window.qaOld = true; });
     await page.reload(); await page.waitForFunction(() => document.getElementById('now')?.dataset.now);
     assert.equal(await page.evaluate(() => typeof window.CHADScan12), 'undefined', 'still the whole v11 app, from the v11 cache');
+    assert.equal(text(Buffer.from(await page.evaluate(async () => (await fetch('./manifest.webmanifest')).text()))), text(oldFile('manifest.webmanifest')), 'the v11 worker keeps answering with its own manifest until takeover');
     assert.deepEqual(await saved(page), before, 'nothing changes before the new shell takes over');
     // 2. The v12 worker installs, takes over, removes the v11 cache, and the freshly opened page reloads once into v12.
     await page.evaluate(() => { window.qaOld = true; });
@@ -67,6 +72,7 @@ const handler = (pathname, res) => {
     assert.deepEqual(errors, [], 'no script errors through the upgrade');
     assert.equal(text(Buffer.from(await page.evaluate(async () => (await fetch('./scan9.js')).text()))), text(fs.readFileSync(path.join(root, 'scan9.js'))), 'v12d serves its updated estimator from the new cache');
     assert.equal(text(Buffer.from(await page.evaluate(async () => (await fetch('./builder11.js')).text()))), text(fs.readFileSync(path.join(root, 'builder11.js'))), 'v12g serves its planned-food builder from the new cache');
+    assert.equal(text(Buffer.from(await page.evaluate(async () => (await fetch('./manifest.webmanifest')).text()))), text(fs.readFileSync(path.join(root, 'manifest.webmanifest'))), 'v13 serves its recoloured manifest from the new cache');
     assert.equal(await page.evaluate(() => RECScan.settings({ getItem: () => null }).mode), 'proxy', 'v12d defaults to the built-in proxy without setup');
     assert.deepEqual(await saved(page), { ...before, appVersion: 12 }, 'v12 keeps the v11 journal as it was (appVersion 12)');
     assert.equal(await page.evaluate(() => localStorage.getItem('rec-calories-v11-backup')), raw, 'and keeps the v11 journal byte for byte');
@@ -77,8 +83,9 @@ const handler = (pathname, res) => {
     assert.match(await page.locator('#water12-value').innerText(), /^0\.5\s*\/\s*4\.5 L$/, 'the v11 water, on its own card');
     assert.equal(await page.locator('#remaining').innerText(), String(1900 - 715 - 120).replace(/(\d)(\d{3})$/, '$1,$2'), 'the v11 lunch and coffee count'); assert.match(await page.locator('#remaining-label').innerText(), /^Calories left$/i);
     assert.deepEqual(await page.locator('#recent12 [data-entry]').evaluateAll(n => n.map(b => b.dataset.entry)), ['synthetic-v11-coffee', 'plan-2026-11-24-L'], 'v11 entries are in Recently eaten, newest first');
-    await page.locator('#left-line').click(); assert.match(await page.locator('#remaining-label').innerText(), /^Calories eaten$/i);
-    await page.waitForFunction(() => document.getElementById('remaining').textContent === '835'); await page.locator('#left-line').click();
+    // v13 folds the calories hero (#left-line and its eaten toggle) into the Today focal card: the same v11 food must count there.
+    assert.match(await page.locator('#today13 .t13__kcal').innerText(), /^1,065\s+kcal left$/, 'the v11 lunch and coffee count on the v13 focal card');
+    assert.match(await page.locator('#today13 .t13__big').innerText(), /^104\s*g$/, 'and so does their protein');
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
     assert.equal(await page.evaluate(() => localStorage.getItem('rec-calories-ai-key')), 'synthetic-test-token', 'the v11 key is kept');
     assert.equal(await page.evaluate(() => RECScan.settings().mode), 'key', 'and still works as the own-key fallback');

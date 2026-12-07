@@ -3,6 +3,9 @@ const assert = require('node:assert/strict');
 const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
 const key = '2026-11-24', PORT = 8117, URL = 'http://127.0.0.1:' + PORT + '/';
 const SAFE = ':root{--ch-sat:59px;--ch-sab:34px;--ch-sal:6px;--ch-sar:6px}';
+// v13: a blank phone first asks who it belongs to (#onboard13, the app hidden behind it). These suites are about the app,
+// so the phone is already set up as m1 (a synthetic local profile; grants nothing).
+const PROFILE = () => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); };
 (async () => {
   const server = await serve(PORT), browser = await launch();
   try {
@@ -10,7 +13,7 @@ const SAFE = ':root{--ch-sat:59px;--ch-sab:34px;--ch-sal:6px;--ch-sar:6px}';
     for (const [width, height] of [[393, 852], [430, 932], [375, 667]]) for (const theme of ['light', 'dark']) for (const safe of [false, true]) {
       const name = `${width}x${height} ${theme}${safe ? ' safe' : ''}`;
       const context = await browser.newContext({ viewport: { width, height }, ...IPHONE, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
-      const page = await context.newPage(), errors = watch(page);
+      const page = await context.newPage(), errors = watch(page); await page.addInitScript(PROFILE);
       if (safe) await page.addInitScript(css => { const add = () => { const s = document.createElement('style'); s.textContent = css; document.documentElement.append(s); }; if (document.documentElement) add(); else new MutationObserver((m, o) => { if (document.documentElement) { o.disconnect(); add(); } }).observe(document, { childList: true }); }, SAFE);
       await page.clock.install({ time: new Date(NOON) });
       await page.goto(URL);
@@ -43,7 +46,7 @@ const SAFE = ':root{--ch-sat:59px;--ch-sab:34px;--ch-sal:6px;--ch-sar:6px}';
 
     // Behaviour: tick logs, Undo, tap again un-ticks, pick-one dinner, bed hint, persistence, day change, migration.
     const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'reduce', serviceWorkers: 'block' });
-    const page = await context.newPage(), errors = watch(page);
+    const page = await context.newPage(), errors = watch(page); await page.addInitScript(PROFILE);
     await page.clock.install({ time: new Date(NOON) });
     await page.goto(URL);
     const old = { schemaVersion: 5, appVersion: 12, target: 1900, proteinGoal: 220, entries: [{ id: 'old-food', day: '2026-11-23', name: 'Vegetable soup', kcal: 200, protein: 12 }], questsV5: { '2026-11-23': { water: 2 } }, planned12: { '2026-11-22': [{ id: 'stale', name: 'Old plan', kcal: 300, p: 20, c: 0, f: 0, at: '2026-11-22T01:00:00.000Z' }] }, syntheticBookmark: { keep: true } };
@@ -61,6 +64,9 @@ const SAFE = ':root{--ch-sat:59px;--ch-sab:34px;--ch-sal:6px;--ch-sar:6px}';
     let list = await today(); assert.equal(list.length, 1);
     assert.deepEqual([list[0].name, list[0].kcal, list[0].protein, list[0].carbs, list[0].fat, list[0].meal, list[0].goto], ['½ Coles roast chicken + steam-veg bag', 650, 75, 15, 32, 'Lunch', 'g-lunch']);
     assert.equal(await page.locator('#remaining').innerText(), '1,250'); assert.equal(await page.locator('#protein-left').innerText(), '145');
+    // v13: the focal card (#today13) above the hero shows the same count.
+    assert.equal(await page.locator('#today13').isVisible(), true); assert.match(await page.locator('#today13 .t13__kcal').innerText(), /^1,250\s+kcal left$/, 'the focal card counts the go-to');
+    assert.match(await page.locator('#today13 .t13__focus').innerText(), /Protein left\s+145\s*g/i, 'and its protein');
     assert.match(await page.locator('#recent12').innerText(), /roast chicken \+ steam-veg/);
     assert.equal(await page.locator(row('g-lunch')).getAttribute('aria-pressed'), 'true');
     assert.match(await page.locator('#goto12-sum').innerText(), /^1 of 5 done · 650 kcal · 75 g P$/);

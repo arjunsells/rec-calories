@@ -24,6 +24,8 @@ const previous = new Map(baseline ? ['ux12.js', 'theme12.css'].map(p => ['/' + p
       const label = `${width}x${height} ${colorScheme}`;
       const context = await browser.newContext({ ...IPHONE, viewport: { width, height }, colorScheme, reducedMotion: 'reduce', serviceWorkers: 'block' });
       try {
+        // v13: a returning member is already picked, so the first-run name picker (#onboard13) stays closed.
+        await context.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });
         const page = activePage = await context.newPage();
         await page.goto('http://127.0.0.1:8115/');
         await page.waitForFunction(() => window.CHADUX && window.CHADScan12);

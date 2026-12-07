@@ -14,6 +14,8 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
   const server = await serve(8088), browser = await launch();
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: 'dark', reducedMotion: 'reduce' }), page = await context.newPage();
+    // v13: a blank profile opens the first-run name picker over the page; this suite starts as member m1 (synthetic).
+    await context.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });
     const errors = watch(page);
     await page.clock.install({ time: new Date(NOON) });
     const chartPixels = () => page.evaluate(() => [...document.querySelectorAll('#history canvas')].map(c => { const bytes = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let hash = 0; for (let i = 0; i < bytes.length; i++) hash = (hash * 31 + bytes[i]) | 0; return hash; }));
@@ -26,9 +28,11 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
     // The hero and the three macro cards: number and word each (textContent: the labels are styled in CSS).
     const words = () => page.evaluate(() => ['remaining', 'remaining-label', 'protein-left', 'protein-left-label', 'carbs-left', 'carbs-left-label', 'fat-left', 'fat-left-label'].map(id => document.getElementById(id).textContent));
     const cards = scope => page.locator(scope + ' .chart-card h2').allTextContents();
+    // v13: the focal card (#today13) on top says protein left and kcal left; the hero and the three macro cards follow as slim rows.
+    const focal = () => page.evaluate(() => [document.querySelector('#today13 .t13__big').textContent, document.querySelector('#today13 .t13__kcal').textContent]);
     const records = () => page.locator('#records [data-record]').evaluateAll(n => n.map(e => e.dataset.record));
     await go();
-    assert.deepEqual((await page.locator('nav .ch-tab__label').allTextContents()).map(s => s.trim()), ['Today', 'Gym', 'Progress']);
+    assert.deepEqual((await page.locator('nav .ch-tab__label').allTextContents()).map(s => s.trim()), ['Today', 'Gym', 'Crew', 'Progress'], 'v13: Crew joins the tabs; Progress stays');
     fs.mkdirSync(shots, { recursive: true });
 
     // A perfect day: three Strict meals (lunch, dinner, the snack): 1,908 kcal, 225 g protein, 140 g carbs, 49 g fat.
@@ -36,6 +40,7 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
     assert.deepEqual(await words(), ['8', 'Calories over', '5', 'Protein over', '11', 'Carbs left', '4', 'Fat over'], 'a typical Strict day lands within 1% of the goal: 8 kcal and 5 g protein over, carbs left, fat over');
     assert.equal(await page.locator('#carbs-card').getAttribute('aria-label'), 'Carbs: 140 of 150 g eaten, 11 g left'); assert.equal(await page.locator('#fat-card').getAttribute('aria-label'), 'Fat: 49 of 45 g eaten, 4 g over');
     assert.deepEqual(await page.evaluate(() => ['calorie-left', 'protein-card', 'carbs-card', 'fat-card'].map(id => document.getElementById(id).classList.contains('is-over'))), [true, true, false, true], 'over is marked on the hero, protein and fat');
+    assert.deepEqual(await focal(), ['Protein hit', '8 kcal over'], 'v13 focal card: protein hit, 8 kcal over');
     // A tap on the hero shows what was eaten (v12: replaces v11's details with their totals and the carbs and fat meters).
     await page.locator('#left-line').click();
     assert.deepEqual(await words(), ['1,908', 'Calories eaten', '225', 'Protein eaten', '140', 'Carbs eaten', '49', 'Fat eaten']); assert.equal(await page.locator('#phase-line').textContent(), 'of 1,900 kcal');
@@ -143,6 +148,7 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
       const phase = hint.split(' ')[0];
       await page.clock.setFixedTime(new Date(date)); await page.reload(); await tab('today');
       assert.deepEqual(await page.evaluate(() => ['remaining', 'protein-left', 'carbs-left', 'fat-left', 'phase-line'].map(id => document.getElementById(id).textContent)), [...goal, hint], phase + ' goals, all left (nothing eaten yet)');
+      assert.deepEqual(await focal(), [goal[1] + 'g', goal[0] + ' kcal left'], phase + ' goals on the v13 focal card');
       await page.locator('#left-line').click(); assert.equal(await page.locator('#phase-line').textContent(), 'of ' + goal[0] + ' kcal', phase + ' goal'); await page.locator('#left-line').click();
       assert.equal(await page.locator('#quick [data-addon]').count(), phase === 'Bulk' ? 3 : phase === 'Reset' ? 2 : 0, phase + ' add-ons');
     }
@@ -170,7 +176,7 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
     for (const file of shellFiles().filter(f => f !== './')) assert.equal(await page.evaluate(async file => (await fetch(file)).status, file), 200, file + ' offline');
     await context.setOffline(false);
     assert.deepEqual(errors, []);
-    console.log('PASS v12 regression: three tabs; a perfect day 1,908 kcal / 225 / 140 / 49 g with "Calories over" 8 and "Protein over" 5, carbs 11 left and fat 4 over on the macro cards (over marked), a tap shows 1,908 / 225 / 140 / 49 eaten "of 1,900 kcal", the three meals in Recently eaten; switch / remove without duplicates; Settings weigh-in and water with Undo; Gym tab (Pull and its last sets, the exercise sheet with the hint and best set, Mark done on and off, a coming day shows only its plan, another day, the week, the plan disclosure); a v4 journal kept (goals, extension fields, XP stored not shown) and kept once untouched as rec-calories-v11-backup, appVersion 12; streak 48 and water 30 (best 30 days); workouts with volume, minutes and PR; records with e1RM, the six most recent then Show all 7 / Show fewer; the range control, Calories and the daily macro averages (7 and 30 days logged), then Protein and Water, Weight once there is a weigh-in; 7/30 days and per-day values, repainting with the theme; no level, XP, score, badge or past entries; Cut/Reset/Bulk goals on the hero and macro cards and their add-ons in Quick log (on and off); a deload week; Light/Auto theme; Gym mode without overflow; the offline shell.');
+    console.log('PASS v12 regression (v13 shell: four tabs, focal card); a perfect day 1,908 kcal / 225 / 140 / 49 g with "Calories over" 8 and "Protein over" 5, carbs 11 left and fat 4 over on the macro cards (over marked), the focal card "Protein hit" and 8 kcal over; a tap on the hero shows 1,908 / 225 / 140 / 49 eaten "of 1,900 kcal", the three meals in Recently eaten; switch / remove without duplicates; Settings weigh-in and water with Undo; Gym tab (Pull and its last sets, the exercise sheet with the hint and best set, Mark done on and off, a coming day shows only its plan, another day, the week, the plan disclosure); a v4 journal kept (goals, extension fields, XP stored not shown) and kept once untouched as rec-calories-v11-backup, appVersion 12; streak 48 and water 30 (best 30 days); workouts with volume, minutes and PR; records with e1RM, the six most recent then Show all 7 / Show fewer; the range control, Calories and the daily macro averages (7 and 30 days logged), then Protein and Water, Weight once there is a weigh-in; 7/30 days and per-day values, repainting with the theme; no level, XP, score, badge or past entries; Cut/Reset/Bulk goals on the hero, the focal card and the macro cards and their add-ons in Quick log (on and off); a deload week; Light/Auto theme; Gym mode without overflow; the offline shell.');
     await context.close();
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

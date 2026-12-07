@@ -16,6 +16,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'no-preference' }), page = await context.newPage(), errors = watch(page);
     await context.route('**/estimate', async route => { await sleep(1800); route.fulfill({ contentType: 'application/json', body: JSON.stringify({ name: 'Synthetic chicken plate', grams: 300, kcal: 600, protein_g: 60, carbs_g: 45, fat_g: 20, items: [] }) }); });
     await page.addInitScript(() => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d'); const draw = () => { g.fillStyle = '#6b5a48'; g.fillRect(0, 0, 640, 480); }; draw(); setInterval(draw, 100); Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => c.captureStream(10) } }); if (!sessionStorage.getItem('qa-proxy')) { sessionStorage.setItem('qa-proxy', '1'); localStorage.setItem('chad.aiProxyUrl', location.origin); localStorage.setItem('chad.aiProxyToken', 'synthetic-motion-token'); } });
+    // v13: a blank phone first asks who it is for (#onboard13 hides the app); this suite is about motion, so it is m1's phone.
+    await page.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });
     await page.addInitScript(() => { window.qaBuzz = []; Object.defineProperty(Navigator.prototype, 'vibrate', { configurable: true, value(pattern) { window.qaBuzz.push(pattern); return true; } }); });
     await page.clock.install({ time: new Date(NOON) });                                             // noon in Darwin: lunch is the thing to do
     await page.goto('http://127.0.0.1:8092/'); await page.waitForFunction(() => window.CHADMotion && document.querySelector('#now .meal-pick'));
@@ -62,6 +64,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     assert.equal(await page.locator('.ch-watercard.just-on').count(), 1, 'the water card pops'); assert.equal((await day()).water, .5); assert.equal(await page.locator('#water12 .ch-watercard__pips i.is-on').count(), 1);
     await page.locator('#undo-toast button').tap(); await settle();
     // The hero flips to what was eaten with a movement, and back.
+    // (v13: the hero is a slim row under the focal card, still a real tap target.)
     await sleep(450); await page.locator('#left-line').tap(); assert.equal(await page.locator('#left-line.is-flipping').count(), 1, 'the hero flips'); assert.equal(await page.locator('#remaining-label').textContent(), 'Calories eaten');
     await settle(); await sleep(450); await page.locator('#left-line').tap(); await settle(); assert.equal(await page.locator('#remaining-label').textContent(), 'Calories left');
 
@@ -133,7 +136,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
     // 6. Tabs: the active pill slides, the incoming view rises; Settings lights no tab.
     await page.locator('[data-view=history]').tap();
-    assert.equal(await page.locator('.ch-tabbar').evaluate(e => e.style.getPropertyValue('--i')), '2'); assert.equal(await page.locator('#history.is-entering').count(), 1);
+    // v13: four tabs (Today, Gym, Crew, Progress), so Progress is the fourth (index 3).
+    assert.equal(await page.locator('.ch-tabbar').evaluate(e => e.style.getPropertyValue('--i')), '3'); assert.equal(await page.locator('#history.is-entering').count(), 1);
     const pill = await page.locator('.ch-tabbar').evaluate(b => { const t = b.querySelector('[data-view=history]'); return { x: parseFloat(b.style.getPropertyValue('--pill-x')), w: parseFloat(b.style.getPropertyValue('--pill-w')), centre: t.offsetLeft + t.offsetWidth / 2 }; });
     assert.ok(Math.abs(pill.x + pill.w / 2 - pill.centre) < 2, 'the pill sits under Progress, not under the +: ' + JSON.stringify(pill));
     assert.equal(await page.locator('#history canvas').count(), 3, 'three charts: calories, protein, water (weight only with weigh-ins)'); await settle();

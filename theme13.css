@@ -147,6 +147,7 @@ main,.ch-view,.ch-view > *{ min-width:0 }
 .ch-tabbar [data-view="history"]{ grid-column:4; grid-row:1 }
 .ch-tab{ min-height:48px }
 .ch-tab__label{ font:600 11px/13px var(--ch-font); letter-spacing:.02em; text-transform:uppercase; white-space:nowrap }
+@media (max-width:374px){ .ch-tab__label{ letter-spacing:0 } }   /* four labels + the + at 360 wide: PROGRESS keeps side room */
 .ch-tab[aria-current="page"]{ color:var(--ch-text) }
 .ch-tab[aria-current="page"] .ch-icon{ fill-opacity:.1 }
 .ch-tabbar::before{ background:var(--ch-fill-2) }

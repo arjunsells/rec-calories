@@ -27,6 +27,8 @@ const previous = new Map(baseline ? ['ux12.js', 'scan12.js', 'app12.js', 'theme1
           window.__vvHeight = 120;
           Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => window.__vvHeight });
           localStorage.setItem('chad.aiProxyUrl', location.origin);
+          // v13: a returning member is already picked, so the first-run name picker (#onboard13) stays closed.
+          if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' }));
           const fetchOriginal = window.fetch;
           window.fetch = (url, ...args) => {
             if (String(url).endsWith('/estimate')) return new Promise((resolve, reject) => {

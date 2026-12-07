@@ -95,6 +95,8 @@ function jpegSize(dataURL) {
   const server = await serve(8096), browser = await launch();
   try {
     const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'reduce', acceptDownloads: true });
+    // v13: a first run asks who is using CHAD (#onboard13). This suite starts past that pick, as member m1.
+    await context.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });
     // The "camera": a 1600 x 1200 canvas stream, so the shutter takes a real (synthetic) frame.
     await context.addInitScript(() => {
       const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const g = c.getContext('2d');
@@ -453,7 +455,9 @@ function jpegSize(dataURL) {
 
     // 8. The card on a 375 × 667 phone (+ Food › Barcode): no sideways scroll, every field and button a 48 px target, Done
     //    within reach without scrolling.
-    const small = await browser.newContext({ viewport: { width: 375, height: 667 }, ...IPHONE, reducedMotion: 'reduce' }), little = await small.newPage(), smallErrors = watch(little, text => /40[0-9]|net::/.test(text));
+    const small = await browser.newContext({ viewport: { width: 375, height: 667 }, ...IPHONE, reducedMotion: 'reduce' });
+    await small.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });   // v13: past the first-run pick
+    const little = await small.newPage(), smallErrors = watch(little, text => /40[0-9]|net::/.test(text));
     const yoghurt = { code: '10000001', product_name: 'Synthetic yoghurt with a rather long name for a small phone', serving_size: '170 g', serving_quantity: 170, nutriments: { 'energy-kcal_100g': 70.6, proteins_100g: 5.9, carbohydrates_100g: 7.1, fat_100g: 1.8 } };
     await small.route('https://*.openfoodfacts.org/**', route => route.fulfill({ json: route.request().url().includes('/product/') ? { status: 1, product: yoghurt } : { products: [yoghurt] } }));
     await little.goto(APP + '/'); await little.locator('#add-food').scrollIntoViewIfNeeded(); await little.locator('#add-food').tap(); await little.locator('#builder-barcode').tap();
@@ -469,6 +473,28 @@ function jpegSize(dataURL) {
     const logged = (await saved(little)).entries.at(-1); assert.deepEqual([logged.kcal, logged.portion, logged.source], [60, '85 g', 'barcode'], 'half of the 170 g pot');
     assert.deepEqual(smallErrors, []);
     await small.close();
-    console.log('PASS Ask AI (v12 camera, Describe it, drafts in Recently eaten, the nutrition card) against a mock proxy on another origin and the built-in address (intercepted): successful first photo without a token header, collapsed Advanced with no setup card, rejected requests kept as drafts (Describe this photo, Search food → Type it with the words, a barcode from the camera); setup link for the built-in proxy (stored, wiped from the address bar, quiet "AI connected", Undo/Redo, token-only link; the kept photo retried through it, grams as the weight, a logged photo’s leftover draft dropped on start; wrong token flagged); links to other proxies ask first; Settings status / Test (health + token check, no estimate) / paste link (masked, emptied, hash-only, junk refused) / other ways (https rule, hidden token); the shutter → Analysing… draft (photo, ring ~70% at 10 s) → pending card (photo, words, Close) → ready in place, 1024 px JPEG and token header, card (name, kcal, P/C/F, confidence, health, ingredients with grams; Fix with AI asks for a note first) with servings scaling, typed overrides, Done refusing no name / empty calories / a negative or too big number with the words that fix it (nothing logged), one-tap log with the photo id and no photo in the journal, Undo/Redo; words only with the CHAD answer shape; busy retry; friendly cards for 500/502/bad JSON/offline/429/413/no food with Retry (photo or words kept, and said so), Retake photo only for a photo with no food; Search food with the words, Retry; wrong token → AI settings, drafts and the photo store hold no token; 100 s timeout drops the request (words kept); a closed card carries on and waits in a toast behind another sheet; backups and journal free of AI settings and photos; proxy before own key; Disconnect with Undo; own-key fallback; 375 × 667 card with 48 px targets, half a pot logged as 85 g. Zero unexpected console errors.');
+
+    // 9. A new phone opens a setup link (v13): the first-run name pick covers the app, the link is still stored and wiped
+    //    from the address bar, and its "AI connected" toast waits behind the pick however long it takes, then Undo works.
+    const fresh = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'reduce' });
+    await fresh.route(url => url.href.startsWith(scan.DEFAULT_PROXY), route => {
+      const req = route.request(), cors = { 'Access-Control-Allow-Origin': APP, 'Access-Control-Allow-Headers': 'Content-Type, X-Chad-Token', 'Access-Control-Allow-Methods': 'GET, POST' };
+      if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const json = (status, data) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(data) });
+      if (req.url().endsWith('/health')) return json(200, { ok: true, busy: 0 });
+      return json(req.headers()['x-chad-token'] === TOKEN ? 400 : 401, { error: 'send image and/or text' });
+    });
+    const phone = await fresh.newPage(), freshErrors = watch(phone, text => /status of [45][0-9]{2}|net::/.test(text));
+    const phoneKeys = () => phone.evaluate(() => [localStorage.getItem('chad.aiProxyUrl'), localStorage.getItem('chad.aiProxyToken')]);
+    await phone.goto(APP + '/#k=' + TOKEN); await phone.locator('#onboard13').waitFor();
+    assert.equal(await phone.evaluate(() => location.hash), '', 'the token leaves the address bar behind the pick');
+    assert.deepEqual(await phoneKeys(), [scan.DEFAULT_PROXY, TOKEN], 'the link is stored behind the pick');
+    await phone.waitForTimeout(7000);                                        // longer than the toast's 6 s
+    await phone.locator('.ob13__pick[data-member="m2"]').tap(); await phone.locator('#onboard13').waitFor({ state: 'detached' });
+    await phone.locator('#undo-toast').filter({ hasText: 'AI connected' }).waitFor({ state: 'visible' });
+    await phone.locator('#undo-toast button').tap(); assert.deepEqual(await phoneKeys(), [null, null], 'Undo still disconnects after the pick');
+    assert.deepEqual(freshErrors, []);
+    await fresh.close();
+    console.log('PASS Ask AI (v12 camera, Describe it, drafts in Recently eaten, the nutrition card) against a mock proxy on another origin and the built-in address (intercepted): successful first photo without a token header, collapsed Advanced with no setup card, rejected requests kept as drafts (Describe this photo, Search food → Type it with the words, a barcode from the camera); setup link for the built-in proxy (stored, wiped from the address bar, quiet "AI connected", Undo/Redo, token-only link; the kept photo retried through it, grams as the weight, a logged photo’s leftover draft dropped on start; wrong token flagged); links to other proxies ask first; Settings status / Test (health + token check, no estimate) / paste link (masked, emptied, hash-only, junk refused) / other ways (https rule, hidden token); the shutter → Analysing… draft (photo, ring ~70% at 10 s) → pending card (photo, words, Close) → ready in place, 1024 px JPEG and token header, card (name, kcal, P/C/F, confidence, health, ingredients with grams; Fix with AI asks for a note first) with servings scaling, typed overrides, Done refusing no name / empty calories / a negative or too big number with the words that fix it (nothing logged), one-tap log with the photo id and no photo in the journal, Undo/Redo; words only with the CHAD answer shape; busy retry; friendly cards for 500/502/bad JSON/offline/429/413/no food with Retry (photo or words kept, and said so), Retake photo only for a photo with no food; Search food with the words, Retry; wrong token → AI settings, drafts and the photo store hold no token; 100 s timeout drops the request (words kept); a closed card carries on and waits in a toast behind another sheet; backups and journal free of AI settings and photos; proxy before own key; Disconnect with Undo; own-key fallback; 375 × 667 card with 48 px targets, half a pot logged as 85 g; a new phone’s setup link waits behind the first-run name pick with its Undo. Zero unexpected console errors.');
   } finally { stalled.forEach(res => { try { res.destroy(); } catch { /* closed */ } }); await browser.close(); server.close(); proxy.close(); proxy.closeAllConnections?.(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

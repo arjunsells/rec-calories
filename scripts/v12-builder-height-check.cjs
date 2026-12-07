@@ -16,6 +16,8 @@ const old = new Map(baseline ? ['index.html', 'theme12.css', 'builder11.js', 'ux
     for (const [width, height] of [[393, 852], [430, 932], [375, 667]]) for (const colorScheme of ['light', 'dark']) {
       const context = await browser.newContext({ ...IPHONE, viewport: { width, height }, colorScheme, reducedMotion: 'reduce', serviceWorkers: 'block' });
       try {
+        // v13: a returning member is already picked, so the first-run name picker (#onboard13) stays closed.
+        await context.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });
         const page = await context.newPage();
         await page.clock.install({ time: new Date(NOON) });
         await page.goto('http://127.0.0.1:8116/');

@@ -63,10 +63,13 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     assert.deepEqual(await recent(), ['Honey cheesecake bowl', 'Synthetic historic meal']);
     await tap(page.locator('#week [data-day="2026-11-29"]')); assert.equal(await page.locator('#journey-day').innerText(), 'Day 53'); assert.equal(await text('day-title'), ''); assert.equal(await text('date-label'), 'Sun 29 Nov');
     assert.deepEqual(await inView(), ['2026-11-29:date']); assert.equal(await page.locator('#week [data-day="2026-11-24"]').evaluate(b => b.classList.contains('is-today')), true, 'today stays marked');
-    await tap(page.locator('#week [data-day="2026-11-24"]')); assert.equal(await text('day-title'), 'Today'); assert.equal(await page.locator('#return-today').isVisible(), false); assert.equal(await page.locator('#home-streak').isVisible(), true);
+    await tap(page.locator('#week [data-day="2026-11-24"]')); assert.equal(await text('day-title'), 'Today'); assert.equal(await page.locator('#return-today').isVisible(), false);
+    // v13: the flame pill shows only when it says something Day N does not (no missed day here: 48 = Day 48, so hidden; its count stays readable).
+    assert.equal(await page.locator('#home-streak').isVisible(), false, 'v13 hides a streak pill that repeats Day N'); assert.equal(await page.locator('#home-streak').getAttribute('aria-label'), '48 day streak');
     // Day 1 follows Settings; Settings is behind the gear, not a tab. The round + sits in the middle of the tab bar.
-    assert.deepEqual(await page.locator('.ch-tabbar .tab').allInnerTexts(), ['Today', 'Gym', 'Progress']);
-    assert.deepEqual(await page.locator('.ch-tabbar > button').evaluateAll(n => n.map(b => b.id || b.dataset.view)), ['today', 'open-camera', 'training', 'history']);
+    // v13: four tabs (Crew is new, Progress restored as the 4th); labels are upper-cased in CSS, so read the words themselves.
+    assert.deepEqual(await page.locator('.ch-tabbar .tab').evaluateAll(n => n.map(b => b.textContent.trim())), ['Today', 'Gym', 'Crew', 'Progress']);
+    assert.deepEqual(await page.locator('.ch-tabbar > button').evaluateAll(n => n.map(b => b.id || b.dataset.view)), ['today', 'open-camera', 'training', 'crew', 'history']);
     await tap(page.locator('#open-settings')); assert.equal(await page.locator('#settings').isVisible(), true); assert.equal(await page.locator('.ch-tabbar.is-none').count(), 1, 'no tab lit in Settings');
     assert.equal(await page.locator('.ch-tabbar [aria-current]').count(), 0);
     await page.locator('#journey-start-date').fill('2026-10-09'); await tap(page.locator('#settings-form button'));
@@ -101,6 +104,10 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     // place (no sheet), and a second tap goes back. (v12: replaces v11's line and its inline details, #left-more.)
     assert.deepEqual(await hero(), ['1,900', 'Calories left', 'Cut · 12d left', '220', 'Protein left', '150', 'Carbs left', '45', 'Fat left']);
     assert.equal(await page.locator('#left-more, #entries, #consumed, #target-label, #protein-total, #kcal-bar').count(), 0, 'the v11 line details are gone');
+    // v13: the focal card (#today13) says protein left (big) and kcal left on top; the kcal hero and the three ring cards stay
+    // under it as slim rows (brief: preserve the rings), and the hero's tap still flips left and eaten.
+    assert.match(await page.locator('#today13 .t13__focus').innerText(), /Protein left[\s\S]*220\s*g[\s\S]*1,900[\s\S]*kcal left/i, 'the focal card carries protein left and kcal left');
+    for (const id of ['left-line', 'kcal-dial', 'phase-line', 'protein-card', 'carbs-card', 'fat-card']) assert.equal(await page.locator('#' + id).isVisible(), true, id + ' is shown under the focal card');
     assert.equal(await page.locator('#left-line').getAttribute('aria-pressed'), 'false');
     await tap(page.locator('#left-line')); assert.equal(await page.locator('#left-line').getAttribute('aria-pressed'), 'true'); assert.equal(await page.locator('dialog[open]').count(), 0, 'in place, not a modal');
     assert.deepEqual(await hero(), ['0', 'Calories eaten', 'of 1,900 kcal', '0', 'Protein eaten', '0', 'Carbs eaten', '0', 'Fat eaten']);
@@ -113,6 +120,7 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     assert.equal(await now(), 'session', 'lunch in: the session (water stays on its card)');
     await undo(); assert.equal(await now(), 'meal:L'); assert.equal(await text('remaining'), '1,900'); await undo(); assert.equal(await now(), 'session', 'Redo');
     await again(page.locator('#left-line')); assert.deepEqual(await hero(), ['715', 'Calories eaten', 'of 1,900 kcal', '108', 'Protein eaten', '1', 'Carbs eaten', '31', 'Fat eaten']); await tap(page.locator('#left-line'));
+    assert.match(await page.locator('#today13 .t13__focus').innerText(), /Protein left[\s\S]*112\s*g[\s\S]*1,185[\s\S]*kcal left/i, 'v13 focal card follows the log');
     // The day's food: Recently eaten, newest first (v12: replaces v11's food list in the details); a tap opens its card.
     assert.match(await page.locator('#recent12').innerText(), /Nando's ½ PERi chicken[\s\S]*Lunch[\s\S]*715 kcal[\s\S]*108g[\s\S]*1\.1g[\s\S]*30\.8g/);
     assert.equal(await page.locator('#week [data-day="2026-11-24"].is-logged').count(), 1, 'the strip marks today as logged');
@@ -148,11 +156,13 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     // under the tab bar is gone): the week strip, the hero, the three macro cards, the water card, then the thing to do
     // now; under it + Custom (and saved meals), Later today folded into one row, Quick log; then Recently eaten.
     await fresh(); await at('2026-11-24T12:00:00+09:30');
-    const ids = ['week', 'left-line', 'protein-card', 'carbs-card', 'fat-card', 'water12', 'now', 'after-now', 'recent12'];
+    // v13: the focal card (#today13: protein left, kcal left, next go-to, Log meal) sits between the week strip and the hero.
+    const ids = ['week', 'today13', 'left-line', 'protein-card', 'carbs-card', 'fat-card', 'water12', 'now', 'after-now', 'recent12'];
     const layout = await page.evaluate(ids => { scrollTo(0, 0); const all = [...document.querySelectorAll('#day-page *')]; return ids.map(id => { const n = document.getElementById(id), r = n.getBoundingClientRect(); return { id, at: all.indexOf(n), top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left) }; }); }, ids);   // a reload restores the scroll position
     const box = Object.fromEntries(layout.map(b => [b.id, b]));
     assert.deepEqual(layout.slice().sort((a, b) => a.at - b.at).map(b => b.id), ids, 'document order ' + JSON.stringify(layout));
     assert.equal(await page.locator('#day-page').evaluate(p => p.firstElementChild.id), 'week', 'the week strip comes first');
+    assert.ok(box.week.bottom <= box.today13.top && box.today13.bottom <= box['left-line'].top, 'the week strip, then the focal card ' + JSON.stringify(layout));
     assert.ok(box.week.bottom <= box['left-line'].top && box['left-line'].bottom <= box['protein-card'].top, 'the week strip, then the hero ' + JSON.stringify(layout));
     assert.ok(box['protein-card'].top === box['carbs-card'].top && box['carbs-card'].top === box['fat-card'].top && box['protein-card'].left < box['carbs-card'].left && box['carbs-card'].left < box['fat-card'].left, 'three macro cards in one row: protein, carbs, fat ' + JSON.stringify(layout));
     assert.ok(Math.max(box['protein-card'].bottom, box['carbs-card'].bottom, box['fat-card'].bottom) <= box.water12.top && box.water12.bottom <= box.now.top, 'the water card under the macro cards, then the thing to do now ' + JSON.stringify(layout));
@@ -201,7 +211,9 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     await tap(page.locator('#open-settings')); assert.match(await page.locator('#weight-date').innerText(), /Sat 21 Nov/i);
     await page.locator('#missed-day').check(); assert.equal((await day('2026-11-21')).missed, true); assert.match(await page.locator('#undo-toast').innerText(), /missed · streak restarts/);
     await tap(page.locator('#close-settings')); await tap(page.locator('#return-today')); assert.equal(await page.locator('#home-streak').getAttribute('aria-label'), '3 day streak');
+    assert.equal(await page.locator('#home-streak').isVisible(), true, 'v13: the flame pill shows when it differs from Day N (3 vs Day 48)');
     await undo(); assert.equal(await page.locator('#home-streak').getAttribute('aria-label'), '48 day streak'); assert.equal((await day('2026-11-21')).missed, undefined);
+    assert.equal(await page.locator('#home-streak').isVisible(), false, 'and hides again once it repeats Day 48');
 
     // 5. The time of day changes with the app open: no reload needed (no water logged: it never decides the thing to do).
     const liveContext = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'reduce', serviceWorkers: 'block' });   // its own clock
@@ -221,7 +233,7 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     assert.equal(await page.locator('#week .ch-week__day').count(), 7); assert.equal(await text('water12-value'), '0.5 / 4.5 L'); assert.deepEqual(await recent(), ['Gochi noodle meal', 'YoPRO Perform pouch']);
     assert.equal(await page.evaluate(() => localStorage.getItem('unrelated-fixture')), 'preserve'); await context.setOffline(false);
     assert.deepEqual(errors, []);
-    console.log('PASS v12 Today: Day 48 / 48-day streak (Day 1 from Settings with Undo, Darwin midnight from New York); the week strip (Mon-Sun, the day in view marked, logged days marked, a tap opens a day, its own week for other days), arrow keys and Today, older days intact (a v9 Dessert pick in Recently eaten); Settings behind the gear (no tab lit, Done back); the round + in the middle of the tab bar opens the camera; the hero and macro cards (1,900 / 220 / 150 / 45 left -> 1,185 / 112 / 149 / 14; a tap shows 715 / 108 / 1 / 31 eaten in place, again goes back); the water card (1 tap = 500 mL, toast, Undo exact, Water goal hit; never the thing to do now, no chip in Later today); ONE thing to do now: 8 am and noon lunch (go-tos pinned, exact macros, 1 tap), then the session early, 4:30 pm the session (Start 72 px, 20 sets), 7 pm dinner with Best fit, then the snack while protein is short, the wrap-up (3 habits), done; Wednesday Muay Thai, Sunday the walk, a deload week; Today top to bottom: week strip, hero, protein/carbs/fat cards, water card, the thing to do now, Custom / Later today / Quick log, Recently eaten; Later today (one row, the rest in place: session, other meals 1 tap / tap again to remove, habits); Quick log (YoPRO and Gochi noodle 1 tap each, x2 on a second tap, Undo takes back one, other days get their own); + Food opens the add-food sheet; Recently eaten newest first, a tap opens Edit food; a missed day restarts the streak (Undo); the time of day changing with the app open; offline.');
+    console.log('PASS v12 Today (v13): Day 48 / 48-day streak (the flame pill hidden while it repeats Day N, shown at 3; Day 1 from Settings with Undo, Darwin midnight from New York); the week strip (Mon-Sun, the day in view marked, logged days marked, a tap opens a day, its own week for other days), arrow keys and Today, older days intact (a v9 Dessert pick in Recently eaten); Settings behind the gear (no tab lit, Done back); four tabs Today / Gym / Crew / Progress; the round + in the middle of the tab bar opens the camera; the v13 focal card (protein left 220 g, 1,900 kcal left -> 112 g / 1,185) over the slim hero, phase hint and three macro rings (1,900 / 220 / 150 / 45 left -> 1,185 / 112 / 149 / 14; a tap shows 715 / 108 / 1 / 31 eaten in place, again goes back); the water card (1 tap = 500 mL, toast, Undo exact, Water goal hit; never the thing to do now, no chip in Later today); ONE thing to do now: 8 am and noon lunch (go-tos pinned, exact macros, 1 tap), then the session early, 4:30 pm the session (Start 72 px, 20 sets), 7 pm dinner with Best fit, then the snack while protein is short, the wrap-up (3 habits), done; Wednesday Muay Thai, Sunday the walk, a deload week; Today top to bottom: week strip, focal card, hero, protein/carbs/fat cards, water card, the thing to do now, Custom / Later today / Quick log, Recently eaten; Later today (one row, the rest in place: session, other meals 1 tap / tap again to remove, habits); Quick log (YoPRO and Gochi noodle 1 tap each, x2 on a second tap, Undo takes back one, other days get their own); + Food opens the add-food sheet; Recently eaten newest first, a tap opens Edit food; a missed day restarts the streak (Undo); the time of day changing with the app open; offline.');
     await context.close();
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

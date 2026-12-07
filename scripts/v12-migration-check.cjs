@@ -139,7 +139,10 @@ function history(today) {
     assert.deepEqual(v12Journal, { ...v11Journal, appVersion: 12 }, 'every v11 field, unchanged; only appVersion: 12');
     assert.equal(v12Storage['rec-calories-v11-backup'], v11Raw, 'the v11 journal, byte for byte');
     for (const [k, v] of Object.entries(v11Storage)) if (k !== 'rec-calories-v1') assert.equal(v12Storage[k], v, k + ' untouched');
-    assert.deepEqual(Object.keys(v12Storage).sort(), [...Object.keys(v11Storage), 'rec-calories-v11-backup'].sort(), 'no key removed, one added');
+    // v13 also adds its local profile pick (chad.profile13): an existing journal is Arjunsells' phone (m1), set silently.
+    assert.deepEqual(Object.keys(v12Storage).sort(), [...Object.keys(v11Storage), 'rec-calories-v11-backup', 'chad.profile13'].sort(), 'no key removed; the backup and the v13 profile added');
+    assert.equal(JSON.parse(v12Storage['chad.profile13']).memberId, 'm1', 'the existing journal is set to m1, no picker');
+    assert.equal(await page.locator('#onboard13').count(), 0, 'an existing install never sees the name picker');
     assert.equal(v12Journal.legacyRewards.xp, 260, 'stored XP stays stored (just not shown)');
     // What v12 shows from it.
     assert.equal(await page.locator('#home-streak').getAttribute('aria-label'), v11Shown.streak);

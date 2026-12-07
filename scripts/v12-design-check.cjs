@@ -1,12 +1,12 @@
 ﻿// Layout matrix: 393x852 and 375x667, DPR 3, touch, iPhone UA, light and dark, with and without simulated safe areas.
-// Every v12 screen and sheet: Today at noon (week strip, the hero and its "eaten" side, the macro cards, the water card,
+// Every v12 screen and sheet: Today at noon (week strip, the v13 focal card, the hero and its "eaten" side, the macro cards, the water card,
 // lunch, Later today open, Quick log, Recently eaten with an Analysing… row and logged food), a past day, Gym, Progress,
 // Settings with its disclosures open, the add-food sheet, the full-screen camera in each mode, the barcode digits sheet,
 // the nutrition card (typed, a photo ready, Fix with AI open, an error, a logged food), Describe it, Saved, the meal
 // sheet, and Gym mode (exercise, rest, finish): 48 px targets everywhere (an input inside a label counts by its label, the
 // box you tap) and 56 px in Gym mode (72 px for its main buttons); WCAG AA contrast for every visible text (4.5:1, 3:1 for
 // large), gradients and opacity composited, against what is really behind it; no horizontal scroll; nothing spills out of
-// its card; the hero and the macro cards on the first screen; one tap per action; Gym mode clear of the notch and the
+// its card; the focal card, the hero and the macro cards on the first screen; one tap per action; Gym mode clear of the notch and the
 // home indicator; and a pixel check that nothing shows through or collides with the floating tab bar.
 // Synthetic data only: a canvas stands in for the camera and the proxy is stubbed in the browser.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), assert = require('node:assert/strict');
@@ -107,10 +107,13 @@ const shots = path.join(os.tmpdir(), 'chad-v12-qa');
       // Today at noon: the week strip, the hero and the three macro cards are the first screen (the water card too on a tall
       // phone); then the water card, the thing to do now and Recently eaten, in that order.
       await check('today'); await aa('today');
-      const first = await page.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(); return { hero: r('#left-line').bottom, macros: r('#macros').bottom, water: r('#water12').bottom, dock: r('.ch-tabbar').top, order: ['#week', '#left-line', '#macros', '#water12', '#now', '#after-now', '#recent12'].map(q => Math.round(r(q).top)) }; });
-      assert.ok(first.hero <= first.dock && first.macros <= first.dock, name + ' the hero and the macro cards are on the first screen ' + JSON.stringify(first));
-      if (height > 800) assert.ok(first.water <= first.dock, name + ' and the water card on a tall phone ' + JSON.stringify(first));
-      assert.deepEqual(first.order, first.order.slice().sort((x, y) => x - y), name + ' week, hero, macros, water, now, the rest, Recently eaten ' + JSON.stringify(first.order));
+      // v13: the focal card (#today13: protein left, kcal left, next go-to, Log meal) is the first screen on every phone; the
+      // hero and the three macro rings stay under it as slim rows (brief: preserve the rings) and are the first screen too on
+      // a 390x844-class phone. On a 667-tall phone they follow just below it, and the water card is no longer first-screen.
+      const first = await page.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(); return { focal: r('#today13').bottom, hero: r('#left-line').bottom, macros: r('#macros').bottom, water: r('#water12').bottom, dock: r('.ch-tabbar').top, order: ['#week', '#today13', '#left-line', '#macros', '#water12', '#now', '#after-now', '#recent12'].map(q => Math.round(r(q).top)) }; });
+      assert.ok(first.focal <= first.dock, name + ' the focal card is on the first screen ' + JSON.stringify(first));
+      if (height > 800) assert.ok(first.hero <= first.dock && first.macros <= first.dock, name + ' the hero and the macro cards are on the first screen of a tall phone ' + JSON.stringify(first));
+      assert.deepEqual(first.order, first.order.slice().sort((x, y) => x - y), name + ' week, focal card, hero, macros, water, now, the rest, Recently eaten ' + JSON.stringify(first.order));
       const header = await page.locator('.date-header').evaluate(e => e.getBoundingClientRect().height); assert.ok(header >= (safe ? 91 : 48));
       await page.locator('#left-line').tap(); assert.equal(await page.locator('#remaining-label').textContent(), 'Calories eaten'); await check('the hero, eaten'); await aa('the hero, eaten'); await page.waitForTimeout(420); await page.locator('#left-line').tap();
       await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await check('Today, scrolled'); await aa('Today, scrolled');
@@ -145,7 +148,8 @@ const shots = path.join(os.tmpdir(), 'chad-v12-qa');
         await page.evaluate(() => scrollTo(0, 0));                                                  // the spacer is behind the bar (a capture at the very end of the page can shift fixed layers)
         const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))).then(() => page.waitForTimeout(150));   // the header collapses on scroll: capture a settled frame
         await frames(); const empty = decodePNG(await page.screenshot());
-        const moved = await page.evaluate(({ view, top }) => { const card = view === 'today' ? document.querySelector('#first .ch-hero') : [...document.querySelectorAll('#training .ch-session')].at(-1); scrollBy(0, card.getBoundingClientRect().top - (top - 24)); const r = card.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }, { view, top: dock.top });
+        // v13: Today's card behind the bar is the focal card; the slim hero row (about 60 px) is shorter than the 62 px bar, so it cannot span it.
+        const moved = await page.evaluate(({ view, top }) => { const card = view === 'today' ? document.querySelector('#today13') : [...document.querySelectorAll('#training .ch-session')].at(-1); scrollBy(0, card.getBoundingClientRect().top - (top - 24)); const r = card.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; }, { view, top: dock.top });
         assert.ok(moved.top < dock.top && moved.bottom > dock.bottom && moved.left < dock.left + quarter, name + ' ' + view + ' a card sits behind the bar for the pixel check ' + JSON.stringify({ moved, dock }));
         await frames(); const png = decodePNG(await page.screenshot());
         for (const [label, [x, y]] of Object.entries(points)) { const a = png.at(x * 3, y * 3), b = empty.at(x * 3, y * 3); assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= 3), `${name} ${view} ${label}: ${a} with a card behind, ${b} over empty page`); }
@@ -223,7 +227,7 @@ const shots = path.join(os.tmpdir(), 'chad-v12-qa');
       if (!safe && theme === 'dark') await page.screenshot({ path: path.join(shots, name.replaceAll(' ', '-') + '-gym-finish.png') });
       await page.locator('[data-gym=done]').tap(); assert.equal(await page.locator('#gym').isVisible(), false);
       assert.deepEqual(errors, [], name + ' errors'); await context.close();
-      console.log('PASS ' + name + ': Today (week strip, hero + eaten side, macro cards, water card, Later today, Quick log, Recently eaten with drafts, a past day), Gym tab, Progress, Settings (disclosures open), the add-food sheet, the camera (food, label, barcode), barcode digits, the nutrition card (typed, photo, Fix with AI, error, logged food), Describe it, Saved, the meal sheet: WCAG AA text contrast (gradients and opacity composited), >= 48 px targets, nothing spills, no overflow, the first screen is the line and the one thing to do, every sheet fits, dock pixels clean behind the bar, last row clears the fade, toast above the dock, meal/water/YoPRO/habit/Start/set = 1 tap each; Gym mode exercise, rest and finish: 56 px targets, 72 px main buttons in the bottom of the screen, clear of notch and home indicator, finish fits; no JS/console errors');
+      console.log('PASS ' + name + ': Today (week strip, v13 focal card, hero + eaten side, macro cards, water card, Later today, Quick log, Recently eaten with drafts, a past day), Gym tab, Progress, Settings (disclosures open), the add-food sheet, the camera (food, label, barcode), barcode digits, the nutrition card (typed, photo, Fix with AI, error, logged food), Describe it, Saved, the meal sheet: WCAG AA text contrast (gradients and opacity composited), >= 48 px targets, nothing spills, no overflow, the first screen is the focal card, the hero and the macro cards, every sheet fits, dock pixels clean behind the bar, last row clears the fade, toast above the dock, meal/water/YoPRO/habit/Start/set = 1 tap each; Gym mode exercise, rest and finish: 56 px targets, 72 px main buttons in the bottom of the screen, clear of notch and home indicator, finish fits; no JS/console errors');
     }
     console.log('Screenshots outside repo: ' + shots);
   } finally { await browser.close(); server.close(); }
