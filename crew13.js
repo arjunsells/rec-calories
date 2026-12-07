@@ -154,7 +154,7 @@
       const rank = h('span', 'cw-rank', (r.tied ? '=' : '') + r.rank);
       rank.setAttribute('aria-label', (r.tied ? 'Tied ' : 'Rank ') + r.rank);
       const who = h('span', 'cw-who');
-      who.append(h('span', 'cw-name', r.name), h('span', 'cw-streak', r.streak ? r.streak + '-day streak' : 'No streak yet'));
+      who.append(h('span', 'cw-name', r.name), h('span', 'cw-streak', r.streak ? r.streak + (r.streak === 1 ? ' day' : ' days') + ' logged in a row' : 'Nothing logged yet'));
       const pts = h('span', 'cw-pts', String(r.points));
       pts.setAttribute('aria-label', r.points + ' points');
       li.append(rank, who, pts);
@@ -171,7 +171,9 @@
         row.append(h('span', 'cw-pname', memberName(p.memberId) + ' wants to join'));
         const ok = h('button', 'cw-approve', 'Approve'); ok.type = 'button'; ok.dataset.device = p.deviceId;
         ok.addEventListener('click', () => approve(p.deviceId));
-        row.append(ok);
+        const no = h('button', 'cw-link', 'Not them'); no.type = 'button'; no.dataset.reject = p.deviceId;
+        no.addEventListener('click', () => approve(p.deviceId, true));
+        row.append(no, ok);
         sec.append(row);
       });
       wrap.append(sec);
@@ -222,7 +224,8 @@
     me() { const m = read(K.me, null); return m ? { memberId: m.memberId, name: memberName(m.memberId), status: m.status } : null; },
     async putPhoto(day, photo) {
       if (!ENDPOINT || !read(K.me, null)) return false;
-      try { await call('POST', '/photo', { day, status: photo.status, score: photo.score, method: photo.method, ver: Date.now() }); flush(); return true; } catch (err) { return false; }
+      if (!['entered', 'withdrawn'].includes(photo.status)) return false;   // skip/none stay on this phone
+      try { await call('POST', '/photo', { day, status: photo.status, score: photo.score, method: photo.method, category: photo.category, ver: Date.now() }); flush(); return true; } catch (err) { return false; }
     },
     board() { return lastBoard ? Object.assign({}, lastBoard, { rows: boardRows() }) : { rows: boardRows() }; },
     on(cb) { if (typeof cb === 'function') listeners.push(cb); },

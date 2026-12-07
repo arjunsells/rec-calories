@@ -19,7 +19,7 @@
     let pick = null;
     for (const g of log) if (g.from <= key && (!pick || g.from >= pick.from)) pick = g;
     if (!pick) pick = log.reduce((a, g) => (g.from < a.from ? g : a));
-    return { ...state, ...pick.settings };
+    return { ...state, phaseMode: undefined, customGoals: undefined, phaseMacros: undefined, ...pick.settings };
   }
   function goals(state, key) { return goals12(settingsAt(state, key), key); }
   function goals12(state,key) {const p=phase(state,key);const v=state.phaseMode==='custom'?(state.customGoals||[state.target,state.proteinGoal,state.carbsGoal,state.fatGoal]):(state.phaseMacros?.[p[0]]||p[3]);return {target:v[0],proteinGoal:v[1],carbsGoal:v[2],fatGoal:v[3]};}

@@ -23,10 +23,13 @@ CREATE TABLE IF NOT EXISTS photos (
   member_id TEXT NOT NULL REFERENCES members(id),
   day TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('entered','withdrawn')),
-  score REAL NOT NULL DEFAULT 0,
+  score REAL NOT NULL DEFAULT 0 CHECK (score BETWEEN 0 AND 100),
+  category TEXT CHECK (category IN ('light','sharpness','contrast','colour')),
   method TEXT NOT NULL DEFAULT '',
   ver INTEGER NOT NULL,
   PRIMARY KEY (member_id, day)
 );
+-- At most one owner device, ever (the first m1 claim); a race of two first claims cannot make two owners.
+CREATE UNIQUE INDEX IF NOT EXISTS one_owner ON devices (owner) WHERE owner = 1;
 CREATE TABLE IF NOT EXISTS nonces (nonce TEXT PRIMARY KEY, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS nonces_ts ON nonces (ts);

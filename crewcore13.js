@@ -122,7 +122,8 @@
       const m = members.find(x => x.id === data.memberId);
       if (!m) return reply(400, { error: 'unknown-member' });
       if (dev) return reply(200, { device: dev });
-      const hasOwner = all.some(d => d.owner && d.status === 'approved');
+      const hasOwner = all.some(d => d.owner);   // any owner row, whatever its status, locks the seat for good
+      if (all.filter(d => d.status === 'pending').length >= 10) return reply(429, { error: 'too-many-pending' });
       const owner = m.id === 'm1' && !hasOwner; // first claim of m1 locks ownership
       const row = { id: auth.deviceId, key: auth.key, memberId: m.id, status: owner ? 'approved' : 'pending', owner, at: new Date(now).toISOString() };
       await store.putDevice(row);
@@ -143,6 +144,7 @@
       if (!dev.owner) return reply(403, { error: 'owner-only' });
       const t = all.find(d => d.id === data.deviceId);
       if (!t) return reply(404, { error: 'no-device' });
+      if (t.id === dev.id || t.owner) return reply(400, { error: 'cannot-change-owner' });
       t.status = data.reject ? 'rejected' : 'approved';
       await store.putDevice(t);
       return reply(200, { device: t });
@@ -162,7 +164,9 @@
     }
     if (method === 'POST' && path === '/photo') {
       if (!DAY_RE.test(data.day) || !['entered', 'withdrawn'].includes(data.status)) return reply(400, { error: 'bad-photo' });
-      const row = { memberId: dev.memberId, day: data.day, status: data.status, score: Number(data.score) || 0, method: String(data.method || '').slice(0, 40), ver: Number(data.ver) || now };
+      const sc = Number(data.score), score = Number.isFinite(sc) ? Math.max(0, Math.min(100, sc)) : 0;   // craft-1 tops out at 100
+      const category = ['light', 'sharpness', 'contrast', 'colour'].includes(data.category) ? data.category : null;
+      const row = { memberId: dev.memberId, day: data.day, status: data.status, score, category, method: String(data.method || '').slice(0, 40), ver: Number(data.ver) || now };
       await store.putPhoto(row);
       return reply(200, { photo: row });
     }

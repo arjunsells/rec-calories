@@ -56,6 +56,15 @@ async function nodeApiChecks() {
     assert.equal((await call(b, 'POST', '/results', { rows: [{ memberId: 'm2', day: '2026-12-07', logged: true, proteinHit: false, ver: 1 }] })).status, 403); pass('pending device cannot write');
     assert.equal((await call(b, 'POST', '/approve', { deviceId: jb.body.device.id })).status, 403);
     assert.equal((await call(a, 'POST', '/approve', { deviceId: jb.body.device.id })).status, 200); pass('only owner device approves');
+    // review fixes: owner cannot reject itself; no takeover of m1; photo score clamped; pending list capped
+    const ownId = (await call(a, 'POST', '/join', { memberId: 'm1' })).body.device.id;
+    assert.equal((await call(a, 'POST', '/approve', { deviceId: ownId, reject: true })).status, 400);
+    const y = await mk(); assert.equal((await call(y, 'POST', '/join', { memberId: 'm1' })).body.device.status, 'pending'); pass('owner seat cannot be rejected or taken over');
+    const bigScore = await call(a, 'POST', '/photo', { day: '2026-12-07', status: 'entered', score: 1e9, method: 'craft-1', category: 'light' });
+    assert.equal(bigScore.body.photo.score, 100); assert.equal(bigScore.body.photo.category, 'light');
+    await call(a, 'POST', '/photo', { day: '2026-12-07', status: 'withdrawn', score: 0, method: 'craft-1' }); pass('photo score clamped to 0-100, category kept');
+    let capped = 0; for (let i = 0; i < 12; i++) { const k = await mk(); if ((await call(k, 'POST', '/join', { memberId: 'm3' })).status === 429) capped++; }
+    assert.ok(capped >= 1); pass('pending join requests capped');
     const row = { memberId: 'm2', day: '2026-12-07', logged: true, proteinHit: true, ver: 5 };
     assert.equal((await call(b, 'POST', '/results', { rows: [row] })).body.applied, 1);
     assert.equal((await call(b, 'POST', '/results', { rows: [row] })).body.applied, 0);

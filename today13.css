@@ -84,3 +84,7 @@
    and the protein ring card would repeat them. Carbs and fat keep their rings, two across. */
 #first > #left-line, #macros > #protein-card { display: none; }
 #macros.ch-macro3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Integration (v13): one yellow action per screen. Today's yellow is Log meal, so the session Start is quiet. */
+#now .ch-btn.ch-btn--go { background: transparent; color: var(--ch-text, inherit); box-shadow: inset 0 0 0 1px var(--ch-line, rgba(6,6,6,.15)); }
+#now .ch-btn.ch-btn--go .ch-icon { color: currentColor; }

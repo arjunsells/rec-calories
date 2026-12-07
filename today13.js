@@ -4,6 +4,9 @@
 // block and a quiet progress-photo line every second Sunday. Everything stays on this device.
 (function (root) {
   const TOPUP_RE = /shake|pudding|egg|steak|yopro|protein milk|protein pot/i;
+  // Top-ups are simple add-ons (shake, pudding, eggs, a plain steak), never a mixed ready meal.
+  const MEAL_RE = /mash|meal|rice|noodle|chips|pita|wrap|bowl/i;
+  const isTopUp = name => TOPUP_RE.test(name) && !MEAL_RE.test(name);
 
   // Pure optimiser. foods: [{name,kcal,p,c?,f?}]. Each food 0..3 servings, at most 4 servings in all.
   // Fits = closes the protein gap and stays within kcal left. Best fit: fewest servings, then lowest kcal.
@@ -83,11 +86,11 @@
 
   function topUpFoods(s) {
     const out = [];
-    for (const i of A().gotoItems()) if (TOPUP_RE.test(i.name)) out.push({ name: i.name, kcal: i.kcal, p: i.p, c: i.c || 0, f: i.f || 0, meal: i.meal });
+    for (const i of A().gotoItems()) if (isTopUp(i.name)) out.push({ name: i.name, kcal: i.kcal, p: i.p, c: i.c || 0, f: i.f || 0, meal: i.meal });
     const B = root.CHADBuilder;
-    for (const f of (B && B.FOODS) || []) if (f.unit === 'item' && Array.isArray(f.per) && TOPUP_RE.test(f.name)) out.push({ name: f.name, kcal: f.per[0], p: f.per[1], c: f.per[2], f: f.per[3] });
-    for (const f of root.CHADFavourites || []) if (Array.isArray(f.macros) && TOPUP_RE.test(f.name)) out.push({ name: f.name, kcal: f.macros[0], p: f.macros[1], c: f.macros[2], f: f.macros[3] });
-    for (const f of s.savedFoods12 || []) if (f && TOPUP_RE.test(f.name || '')) { const p = f.protein ?? f.p; if (Number.isFinite(f.kcal) && Number.isFinite(p)) out.push({ name: f.name, kcal: f.kcal, p, c: f.carbs ?? f.c ?? 0, f: f.fat ?? f.f ?? 0 }); }
+    for (const f of (B && B.FOODS) || []) if (f.unit === 'item' && Array.isArray(f.per) && isTopUp(f.name)) out.push({ name: f.name, kcal: f.per[0], p: f.per[1], c: f.per[2], f: f.per[3] });
+    for (const f of root.CHADFavourites || []) if (Array.isArray(f.macros) && isTopUp(f.name)) out.push({ name: f.name, kcal: f.macros[0], p: f.macros[1], c: f.macros[2], f: f.macros[3] });
+    for (const f of s.savedFoods12 || []) if (f && isTopUp(f.name || '')) { const p = f.protein ?? f.p; if (Number.isFinite(f.kcal) && Number.isFinite(p)) out.push({ name: f.name, kcal: f.kcal, p, c: f.carbs ?? f.c ?? 0, f: f.fat ?? f.f ?? 0 }); }
     return out;
   }
 
@@ -128,7 +131,7 @@
     const dots = [], kcals = [], weights = [];
     for (const d of days) {
       const list = s.entries.filter(e => e.day === d), logged = list.length > 0, t = app.totals(list);
-      const hit = logged && t.protein >= app.goals(d).proteinGoal;
+      const hit = logged && t.protein >= app.goals(d).proteinGoal - 0.5;   // same threshold as Crew (crewcore13 dayResult)
       dots.push({ d, logged, hit });
       if (logged) kcals.push(t.kcal);
       const w = s.weights13?.[d]; if (Number.isFinite(w)) weights.push(w);
@@ -214,3 +217,10 @@
   setInterval(() => { if (!document.hidden && A()?.state) render(); }, 60000);
   root.CHADToday13 = { topUp, render, endOf, photoDay, stats, topUpFoods };
 })(typeof window !== 'undefined' ? window : globalThis);
+// Integration (v13): the flame pill repeats "Day N" when no day was missed; show it only when it says something new.
+document.addEventListener('chad:render', () => {
+  const pill = document.getElementById('home-streak'), day = document.getElementById('journey-day');
+  if (!pill || !day) return;
+  const n = s => (String(s || '').match(/\d+/) || [''])[0];
+  pill.hidden = !!n(pill.textContent) && n(pill.textContent) === n(day.textContent);
+});

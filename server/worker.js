@@ -25,10 +25,10 @@ function d1Store(db) {
     },
     async listResults(since) { return (await db.prepare('SELECT member_id, day, logged, protein_hit FROM results WHERE day >= ?').bind(since).all()).results.map(r => ({ memberId: r.member_id, day: r.day, logged: !!r.logged, proteinHit: !!r.protein_hit })); },
     async putPhoto(p) {
-      await db.prepare('INSERT INTO photos (member_id, day, status, score, method, ver) VALUES (?,?,?,?,?,?) ON CONFLICT(member_id, day) DO UPDATE SET status = excluded.status, score = excluded.score, method = excluded.method, ver = excluded.ver WHERE excluded.ver >= photos.ver')
-        .bind(p.memberId, p.day, p.status, p.score, p.method, p.ver).run();
+      await db.prepare('INSERT INTO photos (member_id, day, status, score, category, method, ver) VALUES (?,?,?,?,?,?,?) ON CONFLICT(member_id, day) DO UPDATE SET status = excluded.status, score = excluded.score, category = excluded.category, method = excluded.method, ver = excluded.ver WHERE excluded.ver >= photos.ver')
+        .bind(p.memberId, p.day, p.status, p.score, p.category || null, p.method, p.ver).run();
     },
-    async listPhotos(since) { return (await db.prepare('SELECT member_id, day, status, score, method FROM photos WHERE day >= ?').bind(since).all()).results.map(p => ({ memberId: p.member_id, day: p.day, status: p.status, score: p.score, method: p.method })); }
+    async listPhotos(since) { return (await db.prepare('SELECT member_id, day, status, score, category, method FROM photos WHERE day >= ?').bind(since).all()).results.map(p => ({ memberId: p.member_id, day: p.day, status: p.status, score: p.score, category: p.category, method: p.method })); }
   };
 }
 
