@@ -138,7 +138,13 @@
     input.addEventListener('change', () => { const f = input.files && input.files[0], day = pickDay || current?.key; take(f, day).finally(() => { input.value = ''; }); });
     return input;
   }
-  const pick = day => { if (busy) return; pickDay = day; err = ''; picker().click(); };
+  const pick = (day, capture = true) => {
+    if (busy) return;
+    pickDay = day; err = '';
+    const field = picker();
+    if (capture) field.setAttribute('capture', 'user'); else field.removeAttribute('capture');
+    field.click();
+  };
 
   /* ---------- view ---------- */
   function host() {
@@ -169,7 +175,7 @@
       const words = el('div', 'ci13__pwords');
       words.append(el('b', 'ci13__ptitle', (progress ? 'Progress photo' : 'Photo') + ' saved ' + E.done), el('span', 'ci13__pnote', 'Only on this phone.'));
       const acts = el('div', 'ci13__pacts');
-      acts.append(btn('Replace', '', 'photo-replace', () => pick(key)), btn('Remove', 'ci13__pbtn--link', 'photo-remove', () => drop(key, false)));
+      acts.append(btn('Retake', '', 'photo-replace', () => pick(key)), btn('Upload', '', 'photo-upload', () => pick(key, false)), btn('Remove', 'ci13__pbtn--link', 'photo-remove', () => drop(key, false)));
       words.append(acts); box.append(words);
     } else if (mirror) {
       const words = el('div', 'ci13__pwords');
@@ -177,7 +183,9 @@
       box.append(el('span', 'ci13__pemoji', E.photo), words);
     } else {
       const b = btn(busy ? 'Saving…' : 'Take ' + name.toLowerCase(), 'ci13__pbtn--go', 'photo-take', () => pick(key));
-      box.append(b, el('span', 'ci13__pnote', 'Optional. Stays on this phone.'));
+      const actions = el('div', 'ci13__pacts');
+      actions.append(b, btn('Upload', '', 'photo-upload', () => pick(key, false)));
+      box.append(actions, el('span', 'ci13__pnote', 'Selfie or body photo. Stays on this phone.'));
     }
     return box;
   }

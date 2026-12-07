@@ -821,7 +821,7 @@
   addEventListener('online', () => retryDrafts());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) retryDrafts(); });
   function suspend() { context = null; active = null; handoff = true; stop(); }
-  function takeFoodPhoto() { context = null; mode = 'food'; choose(true); }
+  function takeFoodPhoto(capture = true) { context = null; mode = 'food'; choose(capture); }
   window.CHADScan12 = { open, takeFoodPhoto, openResult, edit, render, health, suspend, drafts: () => drafts.slice() };
   init();
 })();

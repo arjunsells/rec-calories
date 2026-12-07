@@ -3,8 +3,21 @@
 import core from '../crewcore13.js';
 import { askCoach, scanFood } from './coach.js';
 
-function d1Store(db, inviteDigest) {
+function d1Store(db, inviteDigest, memberPin) {
   return {
+    ...(memberPin ? {
+      async authorizeMemberPin(pin, now) {
+        if (typeof pin !== 'string' || !/^\d{6}$/.test(pin)) return 'pin-required';
+        const count = await db.prepare(`INSERT INTO crew_pin_attempts(id, minute, attempts) VALUES (1, ?, 1)
+          ON CONFLICT(id) DO UPDATE SET minute = excluded.minute,
+            attempts = CASE WHEN minute = excluded.minute THEN attempts + 1 ELSE 1 END
+          WHERE minute != excluded.minute OR attempts < 8`).bind(Math.floor(now / 60000)).run();
+        if (!count.meta.changes) return 'pin-limit';
+        let diff = 0;
+        for (let i = 0; i < 6; i++) diff |= pin.charCodeAt(i) ^ memberPin.charCodeAt(i);
+        return diff ? 'wrong-pin' : null;
+      }
+    } : {}),
     async authorizeOwner(invite) {
       if (!inviteDigest || typeof invite !== "string" || !/^[0-9a-f]{64}$/.test(invite)) return false;
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(invite));
@@ -17,6 +30,14 @@ function d1Store(db, inviteDigest) {
       return !r.meta.changes; // already present -> replay
     },
     async devices() { return (await db.prepare('SELECT id, key, member_id, status, owner, at FROM devices').all()).results.map(d => ({ id: d.id, key: d.key, memberId: d.member_id, status: d.status, owner: !!d.owner, at: d.at })); },
+    async joinDevice(d) {
+      await db.prepare(`INSERT INTO devices (id, key, member_id, status, owner, at) VALUES (?,?,?,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET status = excluded.status
+        WHERE status = 'pending' AND devices.member_id = excluded.member_id AND excluded.status = 'approved'`)
+        .bind(d.id, d.key, d.memberId, d.status, d.owner ? 1 : 0, d.at).run();
+      const updated = await db.prepare('SELECT status, owner FROM devices WHERE id = ?').bind(d.id).first();
+      return { ...d, status: updated.status, owner: !!updated.owner };
+    },
     async putDevice(d) {
       await db.prepare('INSERT INTO devices (id, key, member_id, status, owner, at) VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status = excluded.status')
         .bind(d.id, d.key, d.memberId, d.status, d.owner ? 1 : 0, d.at).run();
@@ -51,7 +72,7 @@ export default {
     const body = request.method === 'GET' || request.method === 'OPTIONS' ? '' : await request.text();
     if (body.length > limit) return new Response('{"error":"too-large"}', { status: 413, headers: cors });
     try {
-      const store = d1Store(env.DB, env.OWNER_INVITE_DIGEST);
+      const store = d1Store(env.DB, env.OWNER_INVITE_DIGEST, env.CREW_MEMBER_PIN);
       const out = url.pathname === '/food-scan' && request.method !== 'OPTIONS'
         ? await scanFood(request, body, env)
         : ['/coach', '/estimate'].includes(url.pathname) && request.method !== 'OPTIONS'

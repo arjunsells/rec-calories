@@ -17,7 +17,7 @@
     if (ownerInvite) sessionStorage.setItem(inviteKey, ownerInvite);
     else ownerInvite = sessionStorage.getItem(inviteKey) || '';
   } catch (_) { /* The invite remains available in memory. */ }
-  let joining = false;
+  let joining = false, pinMember = null, pinError = '';
   const K = { me: 'chad.crew13.me', pushed: 'chad.crew13.pushed', outbox: 'chad.crew13.outbox', board: 'chad.crew13.board', synced: 'chad.crew13.synced', jwk: 'chad.crew13.jwk' };
   const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
@@ -118,14 +118,19 @@
   }
 
   /* ---- join + approve ---- */
-  async function join(memberId) {
+  function enterCrew(memberId) {
+    if (!ENDPOINT || memberId === 'm1') { join(memberId); return; }
+    pinMember = memberId; pinError = ''; paint();
+    document.getElementById('crew-pin')?.focus();
+  }
+  async function join(memberId, pin) {
     if (joining) return;
     joining = true;
     choosing = false;
     const me = { memberId, status: 'local' };
     try {
       if (ENDPOINT) {
-        const claim = { memberId };
+        const claim = { memberId, ...(pin ? { pin } : {}) };
         if (memberId === 'm1' && ownerInvite) claim.ownerInvite = ownerInvite;
         const send = () => call('POST', '/join', claim);
         let response;
@@ -145,9 +150,15 @@
         try { sessionStorage.removeItem(inviteKey); } catch (_) {}
       }
       write(K.me, me);
+      pinMember = null; pinError = '';
     } catch (err) {
       online = !!err.status;
-      msg('Could not join Crew. Check your connection or invite and try again.', true);
+      if (pinMember) {
+        pinError = err.message === 'wrong-pin' ? 'Wrong PIN. Try again.'
+          : err.status === 429 ? 'Too many attempts. Try again in a minute.'
+          : 'Couldn’t join. Check your connection and try again.';
+        paint(); document.getElementById('crew-pin')?.focus();
+      } else msg('Could not join Crew. Check your connection or invite and try again.', true);
       return;
     } finally { joining = false; }
     computeMine(window.CHADApp ? CHADApp.state() : { entries: [] });
@@ -218,13 +229,26 @@
       wrap.append(sec);
     }
 
-    if (!me || (ENDPOINT && me.status === 'local')) {
+    if (pinMember) {
+      const form = h('form', 'cw-pin');
+      const label = h('label', 'cw-label', 'Crew PIN'); label.htmlFor = 'crew-pin';
+      const input = h('input', 'ch-input');
+      input.id = 'crew-pin'; input.type = 'password'; input.inputMode = 'numeric';
+      input.autocomplete = 'off'; input.pattern = '[0-9]{6}'; input.maxLength = 6; input.required = true;
+      const submit = h('button', 'cw-join', 'Open scoreboard'); submit.type = 'submit';
+      const back = h('button', 'cw-link', 'Back'); back.type = 'button';
+      back.addEventListener('click', () => { pinMember = null; pinError = ''; paint(); });
+      form.append(label, input, submit, back);
+      if (pinError) { const status = h('p', 'cw-status', pinError); status.setAttribute('role', 'alert'); form.append(status); }
+      form.addEventListener('submit', event => { event.preventDefault(); if (!joining) join(pinMember, input.value); });
+      wrap.append(form);
+    } else if (!me || (ENDPOINT && me.status === 'local')) {
       if (choosing) {
         const pick = h('div', 'cw-pick');
         pick.append(h('p', 'cw-label', 'Who are you?'));
         C.MEMBERS.filter(m => !m.slot).forEach(m => {
           const b = h('button', 'cw-who-btn', m.name); b.type = 'button'; b.dataset.member = m.id;
-          b.addEventListener('click', () => join(m.id));
+          b.addEventListener('click', () => enterCrew(m.id));
           pick.append(b);
         });
         const cancel = h('button', 'cw-link', 'Not now'); cancel.type = 'button';
@@ -234,9 +258,14 @@
       } else {
         const b = h('button', 'cw-join', 'Join Crew'); b.type = 'button';
         // v13 onboarding: this phone's local profile (picked once) is the claim. It grants nothing until approved.
-        b.addEventListener('click', () => { const prof = window.CHADProfile13?.get(); if (prof) join(prof.memberId); else { choosing = true; paint(); } });
+        b.addEventListener('click', () => { const prof = window.CHADProfile13?.get(); if (prof) enterCrew(prof.memberId); else { choosing = true; paint(); } });
         wrap.append(b);
       }
+    }
+    if (!pinMember && me?.status === 'pending' && me.memberId !== 'm1') {
+      const b = h('button', 'cw-join', 'Enter Crew PIN'); b.type = 'button';
+      b.addEventListener('click', () => enterCrew(me.memberId));
+      wrap.append(b);
     }
     let status = '';
     if (!ENDPOINT) status = 'Crew sync not switched on yet';

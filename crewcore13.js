@@ -121,14 +121,23 @@
     if (method === 'POST' && path === '/join') {
       const m = members.find(x => x.id === data.memberId);
       if (!m) return reply(400, { error: 'unknown-member' });
-      if (dev) return reply(200, { device: dev });
+      if (dev && (dev.status !== 'pending' || dev.memberId !== m.id || !data.pin)) {
+        return reply(200, { device: dev });
+      }
       const hasOwner = all.some(d => d.owner);   // any owner row, whatever its status, locks the seat for good
       const owner = m.id === 'm1' && !hasOwner;
       if (owner && store.authorizeOwner && !(await store.authorizeOwner(data.ownerInvite))) {
         return reply(403, { error: 'owner-invite-required' });
       }
-      if (!owner && all.filter(d => d.status === 'pending').length >= 10) return reply(429, { error: 'too-many-pending' });
-      const row = { id: auth.deviceId, key: auth.key, memberId: m.id, status: owner ? 'approved' : 'pending', owner, at: new Date(now).toISOString() };
+      let approved = owner;
+      if (!owner && m.id !== 'm1' && store.authorizeMemberPin) {
+        const error = await store.authorizeMemberPin(data.pin, now);
+        if (error) return reply(error === 'pin-limit' ? 429 : 403, { error });
+        approved = true;
+      }
+      if (!approved && all.filter(d => d.status === 'pending').length >= 10) return reply(429, { error: 'too-many-pending' });
+      const row = { id: auth.deviceId, key: auth.key, memberId: m.id, status: approved ? 'approved' : 'pending', owner, at: dev?.at || new Date(now).toISOString() };
+      if (store.joinDevice) return reply(200, { device: await store.joinDevice(row) });
       await store.putDevice(row);
       return reply(200, { device: row });
     }

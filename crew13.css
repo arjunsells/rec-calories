@@ -49,3 +49,6 @@
 
 /* Integration (v13): keep the mirror strip close to the standings (the page flow gap is wide). */
 #crew-page > #mirror13 { margin-top: -16px; }
+
+.cw-pin{ display:grid; gap:8px }
+.cw-pin .ch-input,.cw-pin .cw-join,.cw-pin .cw-link{ min-height:48px }

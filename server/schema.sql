@@ -46,3 +46,9 @@ CREATE TABLE IF NOT EXISTS public_scan_usage (
   day INTEGER NOT NULL, day_count INTEGER NOT NULL,
   minute INTEGER NOT NULL, minute_count INTEGER NOT NULL
 );
+
+-- Bound PIN guesses independently of user-generated device keys.
+CREATE TABLE IF NOT EXISTS crew_pin_attempts (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  minute INTEGER NOT NULL, attempts INTEGER NOT NULL
+);

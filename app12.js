@@ -4,7 +4,7 @@
 // Screens are drawn by quest12.js, Gym mode by gym11.js, the add-food sheet by builder11.js; navigation, sheets and
 // toasts live in ux12.js.
 (() => {
-  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13f', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
+  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13g', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
   const $ = id => document.getElementById(id);
   const M = () => window.CHADMotion;
   const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }), integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -378,6 +378,7 @@
   }
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => showView(b.dataset.view));
   $('daily-food-photo').onclick = () => window.CHADScan12.takeFoodPhoto();
+  $('daily-upload-food')?.addEventListener('click', () => window.CHADScan12.takeFoodPhoto(false));
   $('daily-add-food').onclick = () => window.CHADBuilder.open();
   $('open-settings').onclick = () => showView('settings');
   $('close-settings').onclick = () => showView('today');
