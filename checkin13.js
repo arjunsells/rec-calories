@@ -134,7 +134,7 @@
   function picker() {
     if (input) return input;
     input = el('input', 'ci13__file'); input.type = 'file'; input.accept = 'image/*'; input.setAttribute('capture', 'user');
-    input.setAttribute('aria-hidden', 'true'); input.tabIndex = -1; input.id = 'checkin13-file';
+    input.hidden = true; input.setAttribute('aria-hidden', 'true'); input.tabIndex = -1; input.id = 'checkin13-file';
     input.addEventListener('change', () => { const f = input.files && input.files[0], day = pickDay || current?.key; take(f, day).finally(() => { input.value = ''; }); });
     return input;
   }
@@ -146,8 +146,8 @@
     if (h) return h;
     const first = document.getElementById('first'); if (!first) return null;
     h = el('section', 'ci13'); h.id = 'checkin13'; h.setAttribute('aria-labelledby', 'ci13-title');
-    const slot = document.getElementById('water-slot');
-    if (slot && slot.parentNode === first) slot.after(h); else first.append(h);
+    const more = document.getElementById('daily-more');
+    if (more) more.before(h); else first.append(h);
     h.append(picker(), el('div', 'ci13__body'));
     return h;
   }
@@ -176,7 +176,7 @@
       words.append(el('b', 'ci13__ptitle', 'Mirror shot counts ' + E.done), el('span', 'ci13__pnote', 'No second photo needed.'));
       box.append(el('span', 'ci13__pemoji', E.photo), words);
     } else {
-      const b = btn(busy ? 'Saving…' : E.photo + ' ' + name, 'ci13__pbtn--go', 'photo-take', () => pick(key));
+      const b = btn(busy ? 'Saving…' : 'Take ' + name.toLowerCase(), 'ci13__pbtn--go', 'photo-take', () => pick(key));
       box.append(b, el('span', 'ci13__pnote', 'Optional. Stays on this phone.'));
     }
     return box;

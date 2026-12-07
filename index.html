@@ -70,8 +70,16 @@
             <button id="open-settings" type="button" class="ch-datebar__gear" aria-label="Settings"><i data-icon="gear" data-size="24"></i></button>
           </header>
           <div id="day-page" class="ch-page">
-            <div id="week" class="ch-week" role="group" aria-label="Days this week"></div>
+            <div class="daily-food-actions" role="group" aria-label="Log food">
+              <button id="daily-food-photo" aria-describedby="daily-food-note" type="button" class="ch-btn ch-btn--primary">Food photo</button>
+              <button id="daily-add-food" type="button" class="ch-btn">Add food</button>
+            </div>
+            <p id="daily-food-note" class="daily-food-note">Food photos use online estimates.</p>
             <div id="first" class="ch-first">
+              <details id="daily-more" class="daily-more">
+                <summary>More food and progress</summary>
+                <div id="week" class="ch-week" role="group" aria-label="Days this week"></div>
+                <button type="button" data-view="history" class="tab ch-btn daily-progress">View progress</button>
               <!-- v12: the hero. Calories left, big, with its ring; a tap shows what was eaten instead (and back). -->
               <button id="left-line" type="button" class="ch-hero" aria-pressed="false">
                 <span class="ch-hero__words" id="calorie-left">
@@ -108,8 +116,9 @@
                 <ul id="planned12-list" class="ch-planned__list"></ul>
               </section>
               <section id="now" class="ch-now" aria-labelledby="now-title"></section>
+              <div id="after-now" class="ch-flow ch-after"></div>
+              </details>
             </div>
-            <div id="after-now" class="ch-flow ch-after"></div>
             <section class="ch-recent" aria-labelledby="recent-title">
               <h2 class="ch-h ch-recent__h" id="recent-title">Recently eaten</h2>
               <ul id="recent12" class="ch-recent__list"></ul>
@@ -201,7 +210,7 @@
               <summary>Advanced</summary>
               <div class="ch-aistatus" id="ai-status" role="status">
                 <span class="ch-cell__value"><i class="ch-dot" id="ai-dot" aria-hidden="true"></i><strong id="ai-status-title">Ready</strong></span>
-                <p id="ai-status-text">Photo estimates use your PC through Tailscale.</p>
+                <p id="ai-status-text">Food photos are estimated online.</p>
               </div>
               <div class="ch-advanced__actions">
                 <button id="ai-test" type="button" class="ch-btn ch-btn--sm" hidden>Test</button>
@@ -243,9 +252,9 @@
           <span class="ch-tab__icon"><i data-icon="trophy" data-size="26" aria-hidden="true"></i></span>
           <span class="ch-tab__label">Crew</span>
         </button>
-        <button class="tab ch-tab" type="button" data-view="history">
-          <span class="ch-tab__icon"><i data-icon="progress" data-size="26" aria-hidden="true"></i></span>
-          <span class="ch-tab__label">Progress</span>
+        <button class="ch-tab" id="open-coach" type="button">
+          <span class="ch-tab__icon"><i data-icon="sparkles" data-size="25" aria-hidden="true"></i></span>
+          <span class="ch-tab__label">Coach</span>
         </button>
       </nav>
 

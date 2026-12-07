@@ -165,6 +165,8 @@
     const skip = btn('g13-link', 'Skip', () => { const u = uiFor(key); u.rest = null; saveUI(u); paintRest(); });
     rest.append(el('small', '', 'Rest'), t, el('span', 'g13-rest__bar'), more, skip);
     sec.append(rest);
+    const next = s.ex.slice(i + 1).find(lift => T().setsFor(w, lift.name).length < lift.sets);
+    sec.append(el('p', 'g13-up-next', next ? 'Up next · ' + next.name : 'Last lift'));
 
     box.prepend(sec);
     document.documentElement.classList.add('g13-on');

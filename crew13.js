@@ -60,10 +60,10 @@
     })();
     return keysP;
   }
-  async function call(method, path, data) {
+  async function call(method, path, data, signal) {
     const body = data ? JSON.stringify(data) : '';
     const headers = Object.assign({ 'content-type': 'application/json' }, await C.sign(await keys(), method, path, body));
-    const res = await fetch(ENDPOINT + path, { method, headers, body: method === 'GET' ? undefined : body, cache: 'no-store' });
+    const res = await fetch(ENDPOINT + path, { method, headers, signal, body: method === 'GET' ? undefined : body, cache: 'no-store' });
     const out = await res.json().catch(() => ({}));
     if (!res.ok) { const e = new Error(out.error || 'http ' + res.status); e.status = res.status; throw e; }
     return out;
@@ -183,7 +183,9 @@
     if (!page) return;
     const me = read(K.me, null), mirror = document.getElementById('mirror13');
     const wrap = h('div', 'cw');
-    wrap.append(h('p', 'cw-week', C.weekLabel(today())));
+    const daily = mine[today()];
+    const todayPoints = Number(!!daily?.logged) + Number(!!daily?.proteinHit);
+    wrap.append(h('p', 'cw-week', C.weekLabel(today())), h('p', 'cw-today', todayPoints + ' / 2 points today'));
     const list = h('ol', 'cw-board');
     list.setAttribute('aria-label', 'Standings this week');
     boardRows().forEach(r => {
@@ -259,6 +261,17 @@
 
   window.CHADCrew13 = {
     me() { const m = read(K.me, null); return m ? { memberId: m.memberId, name: memberName(m.memberId), status: m.status } : null; },
+    hosted: !!ENDPOINT,
+    async estimate(input) {
+      if (read(K.me, null)?.status !== 'approved') throw Object.assign(new Error('Join Crew'), { kind: 'join-crew' });
+      try {
+        return await call('POST', '/estimate', input, AbortSignal.timeout(45000));
+      } catch (err) {
+        const kind = err.status === 401 || err.status === 403 ? 'join-crew' : err.status === 429 ? 'limit'
+          : err.status === 413 ? 'large' : err.name === 'TimeoutError' ? 'timeout' : err.status ? 'failed' : 'network';
+        throw Object.assign(err, { kind });
+      }
+    },
     async putPhoto(day, photo) {
       if (!ENDPOINT || !read(K.me, null)) return false;
       if (!['entered', 'withdrawn'].includes(photo.status)) return false;   // skip/none stay on this phone

@@ -46,11 +46,13 @@ export default {
       'access-control-allow-headers': 'content-type,x-crew-key,x-crew-ts,x-crew-nonce,x-crew-sig', 'access-control-max-age': '600', vary: 'origin'
     } : {};
     const url = new URL(request.url);
+    const limit = url.pathname === '/estimate' ? 1500000 : 64000;
+    if (Number(request.headers.get('content-length')) > limit) return new Response(null, { status: 413, headers: cors });
     const body = request.method === 'GET' || request.method === 'OPTIONS' ? '' : await request.text();
-    if (body.length > 64000) return new Response('{"error":"too-large"}', { status: 413, headers: cors });
+    if (body.length > limit) return new Response('{"error":"too-large"}', { status: 413, headers: cors });
     try {
       const store = d1Store(env.DB, env.OWNER_INVITE_DIGEST);
-      const out = url.pathname === '/coach' && request.method !== 'OPTIONS'
+      const out = ['/coach', '/estimate'].includes(url.pathname) && request.method !== 'OPTIONS'
         ? await askCoach(request, body, env, store)
         : await core.handle(store, { method: request.method, path: url.pathname, headers: request.headers, body });
       return new Response(out.body == null ? null : JSON.stringify(out.body), { status: out.status, headers: Object.assign({ 'content-type': 'application/json', 'cache-control': 'no-store' }, cors) });

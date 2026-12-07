@@ -4,7 +4,7 @@
 // Screens are drawn by quest12.js, Gym mode by gym11.js, the add-food sheet by builder11.js; navigation, sheets and
 // toasts live in ux12.js.
 (() => {
-  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13c', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
+  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13d', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
   const $ = id => document.getElementById(id);
   const M = () => window.CHADMotion;
   const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }), integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -377,6 +377,9 @@
     if (before && before !== id) { M()?.haptic('tap'); M()?.enter($(id)); }
   }
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => showView(b.dataset.view));
+  $('daily-food-photo').onclick = () => window.CHADScan12.takeFoodPhoto();
+  $('daily-add-food').onclick = () => window.CHADBuilder.open();
+  $('open-coach').onclick = () => window.CHADCoach13.open();
   $('open-settings').onclick = () => showView('settings');
   $('close-settings').onclick = () => showView('today');
   $('left-line').onclick = toggleDetails;
@@ -620,8 +623,10 @@
   function aiStatus(next) {
     if (next !== undefined) aiCheck = next;
     const r = aiRoute(), where = r.custom ? new URL(r.proxy).host : 'your CHAD proxy';
-    const status = r.mode !== 'proxy' ? r.mode : aiCheck === 'checking' ? 'checking' : aiRejected ? 'rejected' : aiCheck || 'set';
+    const hosted = window.CHADCrew13?.hosted && !r.custom && !r.token && r.mode !== 'key';
+    const status = hosted ? 'hosted' : r.mode !== 'proxy' ? r.mode : aiCheck === 'checking' ? 'checking' : aiRejected ? 'rejected' : aiCheck || 'set';
     const [title, text, dot] = {
+      hosted: ['Included with Crew', 'Food estimates use the shared CHAD AI service once your phone is approved.', 'set'],
       key: ['Own key', 'Photo estimates go straight to OpenAI with your key.', 'set'],
       set: ['Ready', `Photo estimates go through ${where}.`, 'set'],
       checking: ['Checking…', `Looking for ${where}.`, 'checking'],
@@ -631,7 +636,7 @@
     }[status];
     $('ai-status-title').textContent = title; $('ai-status-text').textContent = text; $('ai-status').dataset.state = dot || 'off';
     $('ai-dot').className = 'ch-dot' + (dot ? ' is-' + dot : '');
-    $('ai-test').hidden = r.mode !== 'proxy'; $('ai-disconnect').hidden = r.mode === 'none';
+    $('ai-test').hidden = hosted || r.mode !== 'proxy'; $('ai-disconnect').hidden = hosted || r.mode === 'none';
     if (document.activeElement !== $('ai-proxy')) $('ai-proxy').value = r.saved;
     if (document.activeElement !== $('ai-token')) $('ai-token').value = '';              // never shown again, and never wiped while being typed
     $('ai-token').placeholder = r.token ? 'Saved on this device' : 'Not set';

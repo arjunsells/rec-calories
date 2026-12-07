@@ -17,7 +17,7 @@
   const show = (k, v) => k === 'kcal' ? String(Math.round(v)) : String(round(v));
   // The proxy contract has one text field: a label photo says so there, and so do a description and a correction.
   const LABEL_HINT = 'This photo is a nutrition label. Read the nutrition label: use its serving size and the per-serving values printed on it.';
-  const OFFLINE = 'Can’t reach your PC. Is Tailscale on and the PC awake?';
+  const OFFLINE = 'Food estimate unavailable';
   // The same failures get the unreachable note and background recovery. Auth needs Settings/user action.
   const UNREACHABLE = new Set(['off', 'network', 'timeout', 'failed', 'http', 'interrupted']);
   const OIL = { name: 'Oil or sauce, 15 mL', grams: 13.6, kcal: 120, protein: 0, carbs: 0, fat: 13.6 };
@@ -227,8 +227,9 @@
 
   /* ---- estimates ---- */
   const TROUBLE = {
+    'join-crew': ['Join Crew for food estimates', 'Once your phone is approved, retry this photo. You can still add food manually.', 'crew'],
     off: [OFFLINE, 'Your photo is safe here.', 'retry'],
-    network: [OFFLINE, 'Your photo is safe here. Retry when the PC is on.', 'retry'],
+    network: [OFFLINE, 'Your photo is saved. Try again when you’re online.', 'retry'],
     timeout: [OFFLINE, 'It took too long to answer. Your photo is safe here.', 'retry'],
     auth: [OFFLINE, 'Your photo is safe here. Advanced › paste setup link', 'setup'],
     failed: [OFFLINE, 'Your photo is safe here.', 'retry'],
@@ -266,13 +267,22 @@
     keep(d).catch(() => {}); render(); if (showing(d)) drawResult(); pend();
     try {
       const route = U().aiRoute();
+      const crew = window.CHADCrew13;
+      const hosted = crew?.hosted && !route.custom && !route.token && route.mode !== 'key';
       if (route.mode === 'none') throw Object.assign(Error(OFFLINE), { kind: 'off' });
       const photo = d.photoId || d.image ? await photoOf(d) : null;
       if ((d.photoId || d.image) && !photo?.image) throw Object.assign(Error('photo'), { kind: 'photo' });
       let raw;
       // The raw answer too: fibre, sugar and a processed flag feed the health score when the proxy sends them.
       const fetcher = async (...args) => { const response = await fetch(...args); if (response.ok) { try { raw = await response.clone().json(); } catch { /* RECScan reports it */ } } return response; };
-      const result = await RECScan.estimate({ image: photo?.image || null, hint: hintFor(d) }, { ...route, fetcher });
+      const input = { image: photo?.image || null, hint: hintFor(d) };
+      let result;
+      if (hosted) {
+        raw = await crew.estimate(input);
+        result = RECScan.fromContract(raw);
+      } else {
+        result = await RECScan.estimate(input, { ...route, fetcher });
+      }
       if (d.discarded) return;
       const meal = { ...result.meal };
       if (raw && typeof raw === 'object') {
@@ -404,6 +414,7 @@
       ways.querySelector('#n12-search').insertAdjacentHTML('afterbegin', icon('magnifier', 20));
       ways.querySelector('#n12-describe').insertAdjacentHTML('afterbegin', icon('pencil', 20));
       body.append(ways);
+      if (fix === 'crew') body.append(button('Open Crew', () => window.CHADApp.showView('crew'), 'ch-btn ch-btn--block'));
       if (fix === 'setup') body.append(button(d.errorKind === 'auth' ? 'Advanced › paste setup link' : 'AI settings', () => { d.add = null; U().closeSheets(); U().goSetup(); }, 'ch-btn ch-btn--block', 'n12-setup'));   // Settings wins over going back to the meal
       if (fix === 'retake' && d.photoId) body.append(button('Retake photo', () => { discard(d, true); open(d.source === 'label' ? 'label' : 'food', context); }, 'ch-btn ch-btn--block', 'n12-retake'));
       body.append(button('Discard', () => discard(d), 'ch-link ch-link--danger', 'n12-discard'));
@@ -734,7 +745,7 @@
         b.setAttribute('aria-label', 'Analysing a ' + (d.source === 'text' ? 'description' : 'photo') + '. Open');
       } else if (d.status === 'error') {
         top.append(el('b', 'ch-food__name', d.item?.name || 'Not analysed'), el('small', 'ch-food__time', timeOf(d.at)));
-        words.append(top, el('small', 'ch-food__note is-alert', UNREACHABLE.has(d.errorKind) ? 'Can’t reach PC · tap to retry' : d.errorKind === 'auth' ? 'Check AI settings · tap' : (d.error || 'Needs a retry') + ' · tap'));
+        words.append(top, el('small', 'ch-food__note is-alert', UNREACHABLE.has(d.errorKind) ? 'Estimate unavailable · tap to retry' : d.errorKind === 'auth' ? 'Check AI settings · tap' : (d.error || 'Needs a retry') + ' · tap'));
         b.setAttribute('aria-label', (d.error || 'Not analysed') + '. Open to retry, search or describe it');
       } else {
         const t = total(d);
@@ -812,6 +823,7 @@
   addEventListener('online', () => retryDrafts());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) retryDrafts(); });
   function suspend() { context = null; active = null; handoff = true; stop(); }
-  window.CHADScan12 = { open, openResult, edit, render, health, suspend, drafts: () => drafts.slice() };
+  function takeFoodPhoto() { context = null; mode = 'food'; choose(true); }
+  window.CHADScan12 = { open, takeFoodPhoto, openResult, edit, render, health, suspend, drafts: () => drafts.slice() };
   init();
 })();

@@ -160,7 +160,7 @@
     const next = late ? null : nextGoto(s, key, isToday);
     const box = el('div', 't13__next');
     if (next) {
-      box.append(el('span', 't13__eyebrow', 'Next' + (next.when ? ' · ' + next.when : '')), el('b', 't13__name', next.name));
+      box.append(el('span', 't13__eyebrow', 'Eat next' + (next.when ? ' · ' + next.when : '')), el('b', 't13__name', next.name));
       const meta = el('span', 't13__meta'); meta.append(el('b', '', g(next.p)), ' protein · ', el('b', '', fmt(next.kcal)), ' kcal');
       box.append(meta, button('t13__log', 'Log meal', () => logGoto(next, key)));
       box.dataset.kind = 'goto'; box.dataset.goto = next.id;
@@ -174,7 +174,7 @@
         box.append(button('t13__log', 'Log top-up', () => logCombo(combo, key)));
         box.dataset.kind = 'topup';
       } else { box.append(el('span', 't13__eyebrow', 'Next'), el('b', 't13__name', 'Add a protein food')); box.dataset.kind = 'none'; }
-    } else { box.append(el('span', 't13__eyebrow', 'Next'), el('b', 't13__name', 'Done for today')); box.dataset.kind = 'done'; }
+    } else { box.append(el('span', 't13__eyebrow', 'Next'), el('b', 't13__name', 'Protein goal reached')); box.dataset.kind = 'done'; }
     nodes.push(box);
     if (photoDay(s, key)) nodes.push(el('p', 't13__quiet', 'Progress photo day'));
     card.replaceChildren(...nodes);
@@ -183,7 +183,7 @@
   function renderMore(s, key) {
     const first = $('first'); if (!first) return;
     let more = $('today13-more');
-    if (!more) { more = el('section', 't13more'); more.id = 'today13-more'; more.setAttribute('aria-label', 'Weight and week'); first.append(more); }
+    if (!more) { more = el('section', 't13more'); more.id = 'today13-more'; more.setAttribute('aria-label', 'Weight and week'); ($('daily-more') || first).append(more); }
     const typing = document.activeElement && document.activeElement.id === 't13-weight';
     const st = stats(s, key), w = s.weights13?.[key];
     // Weight row. Never prefilled from another day.
