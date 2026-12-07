@@ -1097,7 +1097,9 @@
   const ICON = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5A1.5 1.5 0 0 1 19 17h-7.2L7.5 20.3V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8 10.2h8M8 13.2h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
   function mount() {
     const gear = document.getElementById('open-settings');
-    if (gear && !document.getElementById('open-coach')) {
+    const entry = document.getElementById('open-coach');
+    if (entry) entry.onclick = open;
+    else if (gear) {
       const b = button('', 'c13-open', open); b.id = 'open-coach'; b.setAttribute('aria-label', 'Coach'); b.innerHTML = ICON;
       gear.before(b);
     }

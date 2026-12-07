@@ -1,6 +1,6 @@
 // Rebuilds sw.js SHELL from what index.html loads plus fonts and icons, and sets the cache name. Run after edits.
 const fs = require('node:fs'), path = require('node:path'), root = path.resolve(__dirname, '..');
-const CACHE = process.argv[2] || 'rec-calories-shell-v13d';
+const CACHE = process.argv[2] || 'rec-calories-shell-v13e';
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const refs = [...html.matchAll(/(?:src|href)="\.\/([^"#?]+)"/g)].map(m => './' + m[1]);
 const dirFiles = d => fs.existsSync(path.join(root, d)) ? fs.readdirSync(path.join(root, d)).filter(f => !f.startsWith('.')).map(f => `./${d}/${f}`) : [];
