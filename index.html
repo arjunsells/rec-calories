@@ -20,6 +20,10 @@
       try{var t=localStorage.getItem('rec-calories-theme');if(t!=='dark'&&t!=='light'&&t!=='system')t=(JSON.parse(localStorage.getItem('rec-calories-v1')||'{}')||{}).arcadeTheme;if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;}catch(e){}
     </script>
     <link rel="stylesheet" href="./theme12.css">
+    <link rel="stylesheet" href="./theme13.css">
+    <link rel="stylesheet" href="./today13.css">
+    <link rel="stylesheet" href="./gym13.css">
+    <link rel="stylesheet" href="./crew13.css">
     <script src="./icons8.js" defer></script>
     <script src="./motion8.js" defer></script>
     <script src="./charts8.js" defer></script>
@@ -32,6 +36,11 @@
     <script src="./gym11.js" defer></script>
     <script src="./builder11.js" defer></script>
     <script src="./ux12.js" defer></script>
+    <script src="./crewcore13.js" defer></script>
+    <script src="./crew13.js" defer></script>
+    <script src="./mirror13.js" defer></script>
+    <script src="./today13.js" defer></script>
+    <script src="./gym13.js" defer></script>
     <script src="./app12.js" defer></script>
     <script src="./scan12.js" defer></script>
   </head>
@@ -139,6 +148,12 @@
           <ul id="records" class="ch-list records"></ul>
           <div id="charts-more" class="ch-flow"></div>
         </section>
+        <section id="crew" class="view ch-view" hidden>
+          <header class="ch-datebar">
+            <div class="ch-datebar__title"><h1 class="ch-datebar__day">Crew</h1></div>
+          </header>
+          <div id="crew-page" class="ch-page ch-flow"></div>
+        </section>
         <section id="settings" class="view ch-view" hidden>
           <header class="ch-datebar">
             <div class="ch-datebar__title"><h1 class="ch-datebar__day">Settings</h1></div>
@@ -212,9 +227,9 @@
           <span class="ch-tab__icon"><i data-icon="training" data-size="26" aria-hidden="true"></i></span>
           <span class="ch-tab__label">Gym</span>
         </button>
-        <button class="tab ch-tab" type="button" data-view="history">
+        <button class="tab ch-tab" type="button" data-view="crew">
           <span class="ch-tab__icon"><i data-icon="progress" data-size="26" aria-hidden="true"></i></span>
-          <span class="ch-tab__label">Progress</span>
+          <span class="ch-tab__label">Crew</span>
         </button>
       </nav>
 

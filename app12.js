@@ -355,6 +355,7 @@
     renderGoto();
     renderPlanned();
     window.CHADScan12?.render();
+    try { document.dispatchEvent(new CustomEvent('chad:render', { detail: { state, key: currentDay } })); } catch (err) { console.error(err); }   // v13 modules
     for (const selector of restore) { const target = document.querySelector(selector); if (target) { target.focus({ preventScroll: true }); break; } }
   }
   // Log again: one more of a food already in the journal, on the day in view (Undo takes it back).
@@ -369,6 +370,7 @@
     CHADUX?.tab(id);
     if (before !== id) render();                                   // hidden tabs are not kept up to date: build this one now
     if (id === 'history') CHADQuest.paintCharts(before !== id);
+    document.dispatchEvent(new CustomEvent('chad:view', { detail: { id, before } }));
     if (id === 'settings') { fillGoals(); aiStatus(); }
     window.scrollTo(0, 0);
     if (before && before !== id) { M()?.haptic('tap'); M()?.enter($(id)); }
@@ -389,6 +391,15 @@
     const fields = { journeyStartDate, phaseMode: mode, target: v[0], proteinGoal: v[1], carbsGoal: v[2], fatGoal: v[3], customGoals: v, phaseMacros: ['cut', 'reset', 'bulk'].includes(mode) ? { ...state.phaseMacros, [mode]: v } : state.phaseMacros };
     const before = Object.fromEntries(Object.keys(fields).map(k => [k, state[k]]));
     if (Object.keys(fields).every(k => JSON.stringify(fields[k]) === JSON.stringify(before[k]))) return message('Settings saved.');
+    // v13: goals change from today on. Past days keep the goals they had (goalLog13 snapshots), so past results stand.
+    const GOAL_KEYS = ['phaseMode', 'target', 'proteinGoal', 'carbsGoal', 'fatGoal', 'customGoals', 'phaseMacros'];
+    if (GOAL_KEYS.some(k => JSON.stringify(fields[k]) !== JSON.stringify(before[k]))) {
+      const snap = src => Object.fromEntries(GOAL_KEYS.filter(k => src[k] !== undefined).map(k => [k, src[k]]));
+      const log = Array.isArray(state.goalLog13) && state.goalLog13.length ? state.goalLog13.slice() : [{ from: '2000-01-01', settings: snap(state) }];
+      const today = dayKey(), kept = log.filter(g => g.from !== today);
+      fields.goalLog13 = [...kept, { from: today, settings: snap({ ...state, ...fields }) }];
+      before.goalLog13 = state.goalLog13;
+    }
     change({ label: 'Settings saved', kind: 'save', forward: s => assign(s, fields), backward: s => assign(s, before), after: fillGoals });
   };
 
@@ -726,6 +737,8 @@
     };
   }
   CHADUX?.setup({ stopScanner, render });
+  // v13 bridge: the new modules (today13, gym13, crew13, mirror13) read the journal and make reversible changes here.
+  window.CHADApp = { state: () => state, change, save, render, totals, newId, defaultMeal, selectedKey, dayKey, assign, restoreAt, patchDay, shape, whole, message, showView, goals: key => CHADQuest.goals(state, key), gotoItems: () => gotoItems(state), logEntries, storageReadable: () => storageReadable };
   read(); render(); fillGoals(); aiStatus(); if (storageReadable) save(state);
   window.CHADGym?.resume();                                        // a workout left open comes straight back
   // A setup link may open the app, or arrive in a tab that is already open. It is wiped from the address bar before

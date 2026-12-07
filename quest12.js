@@ -12,7 +12,17 @@
   const waterGoal = key => weekday(key)===0?3.5:weekday(key)===6?5:4.5;
   const phases = [ ['cut','Cut','2026-12-06',[1900,220,150,45]], ['reset','Reset','2026-12-13',[2700,200,320,70]], ['bulk','Bulk','2027-05-02',[3000,200,370,80]] ];
   function phase(state,key) {const ends=state.phaseEnds||phases.map(p=>p[2]);const index=key<=ends[0]?0:key<=ends[1]?1:2;return phases.find(p=>p[0]===state.phaseMode)||phases[index];}
-  function goals(state,key) {const p=phase(state,key);const v=state.phaseMode==='custom'?(state.customGoals||[state.target,state.proteinGoal,state.carbsGoal,state.fatGoal]):(state.phaseMacros?.[p[0]]||p[3]);return {target:v[0],proteinGoal:v[1],carbsGoal:v[2],fatGoal:v[3]};}
+  // v13: goalLog13 holds dated snapshots of the goal settings; a day uses the snapshot in force on that day.
+  function settingsAt(state, key) {
+    const log = Array.isArray(state.goalLog13) ? state.goalLog13.filter(g => g && typeof g.from === 'string' && g.settings && typeof g.settings === 'object') : [];
+    if (!log.length) return state;
+    let pick = null;
+    for (const g of log) if (g.from <= key && (!pick || g.from >= pick.from)) pick = g;
+    if (!pick) pick = log.reduce((a, g) => (g.from < a.from ? g : a));
+    return { ...state, ...pick.settings };
+  }
+  function goals(state, key) { return goals12(settingsAt(state, key), key); }
+  function goals12(state,key) {const p=phase(state,key);const v=state.phaseMode==='custom'?(state.customGoals||[state.target,state.proteinGoal,state.carbsGoal,state.fatGoal]):(state.phaseMacros?.[p[0]]||p[3]);return {target:v[0],proteinGoal:v[1],carbsGoal:v[2],fatGoal:v[3]};}
   const deload = key => CHADTrain.deload(key);
   const training = CHADTrain.WEEK;
   const sessionLength = key => { const s = CHADTrain.WEEK[weekday(key)]; return s.ex.length || s.items.length; };
