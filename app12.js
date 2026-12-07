@@ -4,7 +4,7 @@
 // Screens are drawn by quest12.js, Gym mode by gym11.js, the add-food sheet by builder11.js; navigation, sheets and
 // toasts live in ux12.js.
 (() => {
-  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13b', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
+  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13c', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
   const $ = id => document.getElementById(id);
   const M = () => window.CHADMotion;
   const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }), integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -777,8 +777,17 @@
   if ('serviceWorker' in navigator) {
     const sw = navigator.serviceWorker, hadController = !!sw.controller;
     let fresh = true, handled = false;
-    setTimeout(() => { fresh = false; }, 12000);
-    sw.register('./sw.js').then(() => sw.ready).then(() => $('offline-status').textContent = 'Ready for offline logging. Food lookup and AI need internet.').catch(() => $('offline-status').textContent = 'Offline setup unavailable. Try opening online again.');
+    let freshTimer = setTimeout(() => { fresh = false; }, 12000);
+    sw.register('./sw.js').then(registration => {
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden || !navigator.onLine) return;
+        fresh = true;
+        clearTimeout(freshTimer);
+        freshTimer = setTimeout(() => { fresh = false; }, 12000);
+        registration.update().catch(() => {});
+      });
+      return sw.ready;
+    }).then(() => $('offline-status').textContent = 'Ready for offline logging. Food lookup and AI need internet.').catch(() => $('offline-status').textContent = 'Offline setup unavailable. Try opening online again.');
     // A newer shell took over this page. The shell serves page and assets from one cache, so reloading is all it takes.
     if (hadController) sw.addEventListener('controllerchange', () => {
       if (handled || !sw.controller) return;

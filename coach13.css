@@ -83,3 +83,11 @@ html.c13-on,html.c13-on body{ overflow:hidden }
   font:700 16px/20px "DM Sans",var(--ch-font,system-ui),sans-serif; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation }
 .c13__send:active{ transform:scale(.97) }
 @media (prefers-reduced-motion:reduce){ .c13-open:active,.c13__send:active{ transform:none } .c13__knob,.c13__knob::after{ transition:none } }
+
+.c13__text > p{ margin:0 0 .4em }
+.c13__text > p:last-child{ margin-bottom:0 }
+.c13__section{ display:block; margin:.45em 0 .3em }
+.c13__section:first-child{ margin-top:0 }
+.c13__text > ul,.c13__text > ol{ margin:0 0 .6em; padding-inline-start:1.35em }
+.c13__text li + li{ margin-top:.25em }
+.c13__export{ min-height:44px; margin-top:4px; padding:0 6px; border:0; background:none; color:var(--ch-text); font-weight:600; text-decoration:underline; cursor:pointer }

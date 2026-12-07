@@ -6,17 +6,17 @@
 //    list). Unclear amount or date -> one short question with tap options. Unknown food -> ask for kcal + protein, or
 //    open Ask AI. Nothing is logged that was not said. Removing, dropping and editing ask first. Targets change only on
 //    an explicit "Apply targets" tap.
-// 2) ONLINE (opt-in per member, default OFF): anything else goes to window.CHADCrew13.coach(), the signed Crew request,
+// 2) ONLINE (available to approved Crew devices): anything else goes to window.CHADCrew13.coach(), the signed Crew request,
 //    with at most 6 text turns of the online part of this chat. No journal data is ever attached automatically; the
-//    "Add my numbers" chip only puts a short, editable summary into the composer. Replies are shown as text only and
+//    "Add my numbers" chip only puts a short, editable summary into the composer. Replies use text-only formatting and
 //    never trigger actions.
-// Chat history lives on this phone only: localStorage 'chad.coach13.chat.<memberId>' (60 messages, text). Opt-in:
+// Chat history lives on this phone only: localStorage 'chad.coach13.chat.<memberId>' (60 messages, text). Online preference:
 // 'chad.coach13.ai.<memberId>'. Only the current profile's own keys are ever read. Never synced, never in a backup.
 (function () {
   const A = () => window.CHADApp, Q = () => window.CHADQuest, TR = () => window.CHADTrain;
   const CAP = 60, ONLINE_TURNS = 6;
-  const PRIVACY = 'Only the chat text you send goes to CHAD’s private server for an answer. Your food log, weight and photos stay on this phone.';
-  const LOCAL_ONLY = 'I can’t answer that on this phone. Here I can log food, change plans and targets, and answer from your own numbers. To ask anything else, turn on “Use online AI for questions” above.';
+  const PRIVACY = 'Coach is included with Crew. Questions that need an online answer send your chat text to CHAD’s AI service. Your food log, weight and photos stay on this phone.';
+  const LOCAL_ONLY = 'I can’t answer that on this phone. Here I can log food, change plans and targets, and answer from your own numbers. To ask anything else, turn on “Online answers” above.';
   const ERR = {
     off: 'Online answers aren’t switched on yet. Logging, plans and questions about your own data still work here.',
     join: 'Join Crew (and get approved) to use online answers.',
@@ -60,9 +60,9 @@
     try { localStorage.setItem(chatKey(who), JSON.stringify(msgs.slice(-CAP))); saveFailed = false; }
     catch { if (!saveFailed) bar('Chat not saved on this phone: storage is full. Your food log is safe.'); saveFailed = true; }
   }
-  const aiOn = () => { if (who in aiMem) return aiMem[who]; try { return localStorage.getItem(aiKey(who)) === '1'; } catch { return false; } };
+  const aiOn = () => { if (who in aiMem) return aiMem[who]; try { return localStorage.getItem(aiKey(who)) !== '0'; } catch { return false; } };
   function setAi(on) {
-    try { if (on) localStorage.setItem(aiKey(who), '1'); else localStorage.removeItem(aiKey(who)); delete aiMem[who]; }
+    try { localStorage.setItem(aiKey(who), on ? '1' : '0'); delete aiMem[who]; }
     catch { aiMem[who] = on; bar('Could not save this switch: storage is full. It holds until you close CHAD.'); }
   }
   function useMember() {
@@ -237,11 +237,38 @@
     return m;
   }
   const say = (text, ui) => add('assistant', text, ui ? { ui } : {});
+  function replyContent(text) {
+    const content = el('div', 'c13__text');
+    let list = null;
+    for (const rawLine of text.split('\n')) {
+      const line = rawLine.trim();
+      const bullet = line.match(/^([-*•]|\d+[.)])\s+(.+)/);
+      if (bullet) {
+        const tag = /^\d/.test(bullet[1]) ? 'OL' : 'UL';
+        if (list?.tagName !== tag) {
+          list = el(tag.toLowerCase());
+          content.append(list);
+        }
+        list.append(el('li', '', bullet[2].replace(/\*\*(.*?)\*\*/g, '$1')));
+        continue;
+      }
+      list = null;
+      const title = line.match(/^(?:#{1,6}\s+(.+)|\*\*(.+)\*\*)$/);
+      if (title) content.append(el('strong', 'c13__section', title[1] || title[2]));
+      else if (line) content.append(el('p', '', line.replace(/\*\*(.*?)\*\*/g, '$1')));
+    }
+    return content;
+  }
   function msgNode(m) {
     const box = el('div', 'c13__msg ' + (m.role === 'user' ? 'c13__msg--me' : 'c13__msg--coach'));
     box.dataset.role = m.role;
     if (m.net) box.dataset.net = '';
-    box.append(el('p', 'c13__text', m.text));                    // text only: no HTML, no markdown
+    box.append(m.role === 'assistant' ? replyContent(m.text) : el('p', 'c13__text', m.text));
+    if (m.role === 'assistant' && (m.net || m.text.includes('\n'))) {
+      box.append(button('Save as PDF', 'c13__export', () => {
+        if (!window.CHADCoachPrint.open(m.text)) bar('Could not open the PDF preview. Try again.');
+      }));
+    }
     const ui = uis.get(m);
     if (ui) { const row = el('div', 'c13__acts'); row.append(...ui(row)); if (row.childNodes.length) box.append(row); }
     return box;
@@ -753,12 +780,18 @@
     const n = numbers();
     if (/\bprotein\b/.test(t) && !/\b(kcal|calories|cals)\b/.test(t)) say(n.pLeft <= 0.5 ? 'Protein hit today (' + one(n.t.protein) + ' of ' + one(n.g.proteinGoal) + ' g).' : 'Protein left today: ' + whole(n.pLeft) + ' g (' + one(n.t.protein) + ' of ' + one(n.g.proteinGoal) + ' g eaten).');
     else if (/\b(kcal|calories|cals)\b/.test(t) && !/\bprotein\b/.test(t)) say('Calories ' + (n.kLeft >= 0 ? 'left' : 'over') + ' today: ' + whole(Math.abs(n.kLeft)) + ' kcal (' + whole(n.t.kcal) + ' of ' + whole(n.g.target) + ').');
-    else say(todayLine() + ' Carbs ' + one(n.t.carbs) + ' of ' + one(n.g.carbsGoal) + ' g · fat ' + one(n.t.fat) + ' of ' + one(n.g.fatGoal) + ' g.');
+    else {
+      const summary = [
+        [n.kLeft, 'kcal'], [n.g.proteinGoal - n.t.protein, 'g protein'],
+        [n.g.carbsGoal - n.t.carbs, 'g carbs'], [n.g.fatGoal - n.t.fat, 'g fat']
+      ];
+      say('## Left today\n' + summary.map(([left, unit]) => '- ' + one(Math.abs(left)) + ' ' + unit + (left < 0 ? ' over' : ' left')).join('\n'));
+    }
     return true;
   }
   function targetsRead() {
     const g = A().goals(today());
-    say('Targets today: ' + whole(g.target) + ' kcal · ' + one(g.proteinGoal) + ' g protein · ' + one(g.carbsGoal) + ' g carbs · ' + one(g.fatGoal) + ' g fat. Say “set protein to 200” to change one.');
+    say('## Targets today\n- ' + whole(g.target) + ' kcal\n- ' + one(g.proteinGoal) + ' g protein\n- ' + one(g.carbsGoal) + ' g carbs\n- ' + one(g.fatGoal) + ' g fat\n\nSay “set protein to 200” to change one.');
     return true;
   }
   function nextFood() {
@@ -893,7 +926,7 @@
 
   /* ---------- 6) online (opt-in) ---------- */
   async function askOnline() {
-    // Re-check this member's opt-in at send time: a Retry left on screen must not send once the switch is off.
+    // Re-check this member's preference at send time: a Retry left on screen must not send once the switch is off.
     if (!aiOn()) { say(LOCAL_ONLY); return; }
     if (busy) { say('One question at a time. Wait for the answer first.'); return; }
     busy = true;
@@ -931,7 +964,14 @@
       // A question ("should I drop carbs?", "how do I remove a go-to?") never runs a plan, remove, edit or log;
       // readIntent still answers questions about the member's own numbers.
       const asks = ASKS.test(t);
-      if (targetIntent(t) || phaseIntent(t) || (!asks && (planIntent(t) || removeIntent(t) || editIntent(t))) || readIntent(t) || (!asks && logIntent(t))) return;
+      if (/^(?:save|export|print|download|make) (?:this|that|the last (?:answer|plan)|it)(?: as (?:a )?pdf)?[.!]?$/.test(t)) {
+        const last = [...msgs].reverse().find(x => x.role === 'assistant');
+        if (last) say('Your last answer is ready to save.', choices([['Save as PDF', () => window.CHADCoachPrint.open(last.text)]]));
+        else say('Ask for a plan first and I can make it into a PDF.');
+        return;
+      }
+      const wantsPlan = /\b(?:create|build|write|design|draft|give me|make me|suggest|put together)\b.*\b(?:plan|menu|programme|program|routine|pdf)\b/.test(t);
+      if (!wantsPlan && (targetIntent(t) || phaseIntent(t) || (!asks && (planIntent(t) || removeIntent(t) || editIntent(t))) || readIntent(t) || (!asks && logIntent(t)))) return;
     } catch (err) { console.error('coach13', err); say('Something went wrong on this phone. Nothing was changed.'); return; }
     if (!aiOn()) { say(LOCAL_ONLY); return; }
     m.net = true; persist();
@@ -989,7 +1029,7 @@
     const ai = el('div', 'c13__ai'), lab = el('label', 'c13__switch');
     aiSwitch = el('input'); aiSwitch.type = 'checkbox'; aiSwitch.id = 'coach13-ai'; aiSwitch.setAttribute('role', 'switch');
     aiSwitch.addEventListener('change', () => { setAi(aiSwitch.checked); paintChips(); });
-    lab.append(el('span', 'c13__switch-t', 'Use online AI for questions'), aiSwitch, el('span', 'c13__knob'));
+    lab.append(el('span', 'c13__switch-t', 'Online answers'), aiSwitch, el('span', 'c13__knob'));
     const note = el('p', 'c13__note', PRIVACY); note.id = 'coach13-privacy';
     aiSwitch.setAttribute('aria-describedby', 'coach13-privacy');
     ai.append(lab, note);

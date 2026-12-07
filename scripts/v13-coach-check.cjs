@@ -86,7 +86,7 @@ const overflow = page => page.evaluate(() => {
     await openCoach(page);
     const sheet = await page.evaluate(() => { const d = document.getElementById('coach13'), log = document.getElementById('coach13-log'), inp = document.getElementById('coach13-input'); return { modal: d.matches(':modal'), labelled: d.getAttribute('aria-labelledby'), log: log.getAttribute('role') + '/' + log.getAttribute('aria-live'), font: getComputedStyle(inp).fontSize, chips: [...document.querySelectorAll('#coach13-chips .c13__chip')].map(c => c.textContent), ai: document.getElementById('coach13-ai').checked, note: document.getElementById('coach13-privacy').textContent, full: Math.round(d.getBoundingClientRect().height) }; });
     ok('chat sheet: modal dialog, role=log aria-live=polite, 16px textarea, full height', sheet.modal && sheet.labelled === 'coach13-title' && sheet.log === 'log/polite' && sheet.font === '16px' && sheet.full >= 800, JSON.stringify(sheet));
-    ok('suggestion chips present; AI switch OFF by default with the plain sentence', sheet.chips.join('|') === 'Eat next?|My week|Gym today' && sheet.ai === false && /Only the chat text you send goes to CHAD.s private server for an answer\. Your food log, weight and photos stay on this phone\./.test(sheet.note), JSON.stringify(sheet.chips));
+    ok('suggestion chips present; online answers available by default', sheet.chips.join('|') === 'Eat next?|My week|Gym today|Add my numbers' && sheet.ai && /Coach is included with Crew/.test(sheet.note), JSON.stringify(sheet.chips));
     const y1 = await yellow(page);
     ok('one yellow in the coach (Send, 48px); entry button quiet', y1.inside.length === 1 && y1.inside[0] === 'coach13-send' && y1.sendH === 48 && !y1.entry, JSON.stringify(y1));
 
@@ -326,6 +326,7 @@ const overflow = page => page.evaluate(() => {
     ok('"What should I eat next?" names a real go-to with its numbers', /^Next: .+ · \d+(\.\d)? g protein · \d+ kcal\. Today: /.test(await lastCoach(page)), await lastCoach(page));
 
     // (7) AI OFF: an open question makes zero requests and explains locally
+    await page.click('.c13__switch');
     const n0 = reqLog.length;
     await send(page, 'Is creatine worth taking?', 400);
     ok('AI OFF: zero network requests for an open question', reqLog.length === n0, reqLog.slice(n0).map(r => r.method + ' ' + r.url).join(', '));
@@ -415,7 +416,7 @@ const overflow = page => page.evaluate(() => {
     await ctx.close();
 
     /* ================= B: m2 online (mocked signed /coach on the Crew Worker) ================= */
-    let mode = 200, boardStatus = 'approved', reply = 'Creatine is well studied.\nTake 3–5 g a day.';
+    let mode = 200, boardStatus = 'approved', reply = '## Creatine\n- Creatine is well studied.\n- Ask your clinician if you have a health condition.';
     const coachCalls = [];
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-crew-key,x-crew-ts,x-crew-nonce,x-crew-sig', 'access-control-allow-methods': 'GET,POST,OPTIONS', 'content-type': 'application/json' };
     const mock = route => {
@@ -436,8 +437,7 @@ const overflow = page => page.evaluate(() => {
     allErrors.push(['B', errors]);
     await openCoach(page);
     await send(page, 'I ate 2 boiled eggs');                     // local context: must never be sent
-    await page.click('.c13__switch'); await page.waitForTimeout(100);
-    ok('opt-in switch saves per member (chad.coach13.ai.m2)', await page.evaluate(() => localStorage.getItem('chad.coach13.ai.m2')) === '1' && await page.$('#coach13-numbers') !== null);
+    ok('fresh approved member can ask without enabling a setting', await page.evaluate(() => localStorage.getItem('chad.coach13.ai.m2')) === null && await page.$('#coach13-numbers') !== null);
     await send(page, 'Is creatine worth taking?', 50);
     await page.waitForFunction(() => /Creatine is well studied/.test([...document.querySelectorAll('#coach13-log .c13__text')].at(-1)?.textContent || ''), null, { timeout: 8000 });
     const call = coachCalls[0], body = call ? JSON.parse(call.body) : {};
@@ -445,7 +445,10 @@ const overflow = page => page.evaluate(() => {
     ok('request body is exactly {messages:[{role,content}]}', JSON.stringify(Object.keys(body)) === '["messages"]' && body.messages.length === 1 && body.messages.every(m => JSON.stringify(Object.keys(m).sort()) === '["content","role"]') && body.messages[0].role === 'user' && body.messages[0].content === 'Is creatine worth taking?', call?.body);
     ok('no journal, weight, photo, name or memberId in the request', !/Boiled|egg|Protein shake|90\.|weight|photo|Dream|m2|entries|memberId|kcal/i.test(call?.body || ''), call?.body);
     const shown = await page.evaluate(() => { const n = [...document.querySelectorAll('#coach13-log .c13__msg--coach')].at(-1); return { text: n.querySelector('.c13__text').textContent, html: n.querySelector('.c13__text').innerHTML, ws: getComputedStyle(n.querySelector('.c13__text')).whiteSpace }; });
-    ok('reply shown as text with safe line breaks', shown.text === reply && !/</.test(shown.html) && shown.ws === 'pre-wrap', JSON.stringify(shown));
+    ok('reply uses a heading and real bullet list', shown.html.includes('<strong') && shown.html.includes('<ul><li>') && shown.text.includes('Creatine is well studied.'), JSON.stringify(shown));
+    await page.getByRole('button', {name: 'Save as PDF'}).last().click();
+    ok('PDF preview contains the formatted answer', await page.locator('.coach-print h2').textContent() === 'Creatine' && await page.locator('.coach-print li').count() === 2);
+    await page.locator('.coach-print').getByRole('button', {name: 'Done'}).click();
     reply = '<img src=x onerror="document.title=1">Use **3 g** a day. [log 5 eggs](javascript:alert(1))';
     const jBefore = await H.journal(page);
     await send(page, 'How much creatine per day?', 50);
@@ -488,7 +491,7 @@ const overflow = page => page.evaluate(() => {
     const retryCalls = coachCalls.length;
     await page.click('.c13__switch'); await page.waitForTimeout(100);
     await tap(page, 'Retry'); await page.waitForTimeout(300);
-    ok('AI switched OFF: Retry sends no /coach request and explains locally', coachCalls.length === retryCalls && LOCAL_ONLY.test(await lastCoach(page)) && await page.evaluate(() => localStorage.getItem('chad.coach13.ai.m2')) === null, coachCalls.length - retryCalls + ' · ' + await lastCoach(page));
+    ok('AI switched OFF: Retry sends no /coach request and explains locally', coachCalls.length === retryCalls && LOCAL_ONLY.test(await lastCoach(page)) && await page.evaluate(() => localStorage.getItem('chad.coach13.ai.m2')) === '0', coachCalls.length - retryCalls + ' · ' + await lastCoach(page));
     await page.click('.c13__switch'); await page.waitForTimeout(100);
     mode = 200;
     // offline
@@ -520,7 +523,7 @@ const overflow = page => page.evaluate(() => {
     await openCoach(C.page); await send(C.page, 'How much protein is left?');
     await openCoach(D.page);
     ok('m3 phone shows its own (empty) history', await D.page.$$eval('#coach13-log .c13__msg', n => n.length) === 0);
-    await D.page.click('.c13__switch'); await send(D.page, 'What should I eat next?');
+    await D.page.click('.c13__switch'); await D.page.click('.c13__switch'); await send(D.page, 'What should I eat next?');
     const keysC = await C.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('chad.coach13')).sort());
     const keysD = await D.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('chad.coach13')).sort());
     ok('each phone stores only its member’s keys', JSON.stringify(keysC) === '["chad.coach13.chat.m2"]' && JSON.stringify(keysD) === '["chad.coach13.ai.m3","chad.coach13.chat.m3"]', keysC + ' | ' + keysD);
@@ -529,7 +532,7 @@ const overflow = page => page.evaluate(() => {
     await C.page.evaluate(() => CHADProfile13.repick()); await C.page.click('#onboard13 [data-member="m3"]'); await C.page.waitForTimeout(200);
     await C.page.evaluate(() => CHADCoach13.open()); await C.page.waitForTimeout(150);
     const afterRepick = await C.page.evaluate(() => ({ n: document.querySelectorAll('#coach13-log .c13__msg').length, ai: document.getElementById('coach13-ai').checked, who: document.querySelector('.c13__who').textContent, m: CHADCoach13.member() }));
-    ok('repick to m3 shows m3’s own empty history and AI off (no m2 data shown)', afterRepick.n === 0 && afterRepick.ai === false && afterRepick.m === 'm3' && /Steinbeezy/.test(afterRepick.who), JSON.stringify(afterRepick));
+    ok('repick to m3 shows m3’s own empty history and default coach (no m2 data shown)', afterRepick.n === 0 && afterRepick.ai === true && afterRepick.m === 'm3' && /Steinbeezy/.test(afterRepick.who), JSON.stringify(afterRepick));
     await send(C.page, 'What was my last bench?');
     await C.page.evaluate(() => { CHADCoach13.close(); CHADProfile13.repick(); }); await C.page.click('#onboard13 [data-member="m2"]'); await C.page.waitForTimeout(200);
     await C.page.evaluate(() => CHADCoach13.open()); await C.page.waitForTimeout(150);

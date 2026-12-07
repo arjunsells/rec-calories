@@ -31,15 +31,15 @@ Guards (each has a test in the suite):
 - Plans never move to a past day.
 - "bump protein 20g" asks for the new number. "2,400" reads as 2400.
 
-## What goes online (only after opt-in)
+## What goes online
 
-- Switch: "Use online AI for questions". Off by default. Kept per member on this phone.
+- Online answers come with Crew approval. Each member can switch them off on their phone.
 - Only questions the local coach cannot answer go online.
 - Every send re-checks the switch, Retry included. With the switch off, nothing is sent.
 - Only path: `window.CHADCrew13.coach(messages)` (signed Crew request, `POST /coach`).
 - Body is exactly `{messages:[{role:"user"|"assistant",content}]}`: the last 6 online turns. Local answers and the journal are never sent.
 - "Add my numbers" chip puts a short editable summary into the composer. It sends nothing by itself.
-- Replies render as text only.
+- Replies use headings and dot points. Tap Save as PDF for an on-device preview, then Print or save PDF.
 
 Errors:
 
