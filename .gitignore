@@ -13,3 +13,6 @@ AI-PROXY.md
 
 *.err
 V*-PROGRESS.md
+
+# Wrangler local account metadata and build caches.
+.wrangler/

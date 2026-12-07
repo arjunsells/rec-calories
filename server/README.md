@@ -40,6 +40,6 @@ Only identity and daily results: `{memberId, day, logged, proteinHit}`, plus opt
 
 ## Hosted Crew
 
-The frontend calls the Cloudflare Worker at https://chad-crew.rec-calories.workers.dev. The Worker uses an Oceania D1 database named chad-crew. The browser sends signed requests and the Worker permits the GitHub Pages origin.
+The frontend calls the Cloudflare Worker at [the Crew endpoint](https://chad-crew.rec-calories.workers.dev). The Worker uses an Oceania D1 database named chad-crew. The browser sends signed requests and the Worker permits the GitHub Pages origin.
 
 For a new installation, bind the D1 database as DB and set ALLOWED_ORIGIN to the frontend origin. Set OWNER_INVITE_DIGEST to the hex SHA-256 digest of a privately generated, 32-byte random invite encoded as lowercase hex. Share the invite only with the owner through the owner enrollment flow. Initialize the database with server/schema.sql and deploy server/worker.js. Keep the plaintext invite, signed requests and device keys out of Git.
