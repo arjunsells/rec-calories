@@ -1,7 +1,7 @@
 // Real v12i -> v13 service-worker upgrade in Chrome, on one origin: the path the owner's installed v12i phone takes.
 // v12i (commit a67e8ad, read from Git) is served first and its worker installed; the synthetic populated v12i journal
 // (scripts/fixtures13) is seeded; then the same port serves the working tree (v13) and the update is triggered.
-// Asserts: the v13 worker activates and controls the page; 'rec-calories-shell-v13i' holds exactly the v13 SHELL with
+// Asserts: the v13 worker activates and controls the page; 'rec-calories-shell-v13j' holds exactly the v13 SHELL with
 // the v13 bytes and the v12i cache is gone; the page that opened during the deploy is wholly v12i and reloads itself once
 // into a wholly v13 page (never old and new scripts together); journal entries and day totals unchanged, every
 // pre-existing storage key kept with an identical value, journal fields only added, never changed or removed; no
@@ -13,10 +13,10 @@ process.env.PLAYWRIGHT_MODULE ||= '/Users/arjunsharma/chad-webkit/node_modules/p
 if (!process.env.BROWSER_EXECUTABLE && fs.existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome')) process.env.BROWSER_EXECUTABLE = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const { serve, launch, watch, shellFiles, root, MIME, CACHE } = require('./harness.cjs');
 const { V12I, gitFile, fixture, dayTotals } = require('./harness13.cjs');
-const PORT = 8193, ORIGIN = 'http://127.0.0.1:' + PORT + '/', OLD = 'rec-calories-shell-v12i', NOW = '2026-12-06T13:00:00+09:30';   // the fixture's last day, so Today has food
+const OLD = 'rec-calories-shell-v12i', NOW = '2026-12-06T13:00:00+09:30';   // the fixture's last day, so Today has food
 const oldCache = (String(gitFile(V12I, 'sw.js')).match(/const CACHE = '([^']+)'/) || [])[1];
 assert.equal(oldCache, OLD, 'commit ' + V12I + ' is the shipped v12i worker');
-assert.equal(CACHE, 'rec-calories-shell-v13i');
+assert.equal(CACHE, 'rec-calories-shell-v13j');
 
 // One origin, one port; `source` decides which release answers (the deploy is the switch).
 let source = 'v12i';
@@ -32,7 +32,8 @@ const handler = (pathname, res) => {
 const sha = buf => crypto.createHash('sha256').update(buf).digest('hex');
 
 (async () => {
-  const server = await serve(PORT, { handler }), browser = await launch();
+  const browser = await launch(), server = await serve(0, { handler });
+  const PORT = server.address().port, ORIGIN = 'http://127.0.0.1:' + PORT + '/';
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
     // Every document load notes which app it is, so the load sequence can be checked after the fact.

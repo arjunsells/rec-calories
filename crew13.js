@@ -71,7 +71,7 @@
 
   /* ---- results from my own journal -> outbox (state-based, idempotent) ---- */
   function computeMine(state) {
-    const app = window.CHADApp, goals = app && app.goals ? key => app.targetsReady?.(state) === false ? { proteinGoal: 0 } : app.goals(key) : () => ({ proteinGoal: state.proteinGoal || 0 });
+    const app = window.CHADApp, goals = app && app.goals ? key => app.targetsReady?.(state, key) === false ? { proteinGoal: 0 } : app.goals(key) : () => ({ proteinGoal: state.proteinGoal || 0 });
     mine = C.results(state, today(), goals);
     const me = read(K.me, null);
     if (!me) return;
@@ -90,26 +90,25 @@
   async function flush() {
     if (!ENDPOINT) return;
     if (flushing) return flushing;
+    const me = read(K.me, null);
+    if (!me) return;
     flushing = (async () => {
       await null; // always settle after the assignment below
-      const me = read(K.me, null);
       try {
-        if (me && me.status === 'approved') {
+        if (me.status === 'approved') {
           const outbox = read(K.outbox, {}), rows = Object.values(outbox).filter(r => r.memberId === me.memberId);
           if (rows.length) {
-            await call('POST', '/results', { rows });
+            await call('POST', '/results', { rows }, AbortSignal.timeout(10000));
             const pushed = read(K.pushed, {}), now = read(K.outbox, {});
             rows.forEach(r => { pushed[r.day] = { logged: r.logged, proteinHit: r.proteinHit }; if (now[r.day] && now[r.day].ver === r.ver) delete now[r.day]; });
             write(K.pushed, pushed); write(K.outbox, now);
           }
         }
-        if (me) {
-          const b = await call('GET', '/board');
-          const was = me.status;
-          if (b.me) { me.status = b.me.status; me.owner = b.me.owner; write(K.me, me); }
-          lastBoard = b; write(K.board, b); write(K.synced, Date.now());
-          if (was !== 'approved' && me.status === 'approved' && Object.keys(read(K.outbox, {})).length) setTimeout(flush, 0);
-        }
+        const b = await call('GET', '/board', null, AbortSignal.timeout(10000));
+        const was = me.status;
+        if (b.me) { me.status = b.me.status; me.owner = b.me.owner; write(K.me, me); }
+        lastBoard = b; write(K.board, b); write(K.synced, Date.now());
+        if (was !== 'approved' && me.status === 'approved' && Object.keys(read(K.outbox, {})).length) setTimeout(flush, 0);
         online = true;
       } catch (err) { online = !!err.status; }
       finally { flushing = null; paint(); emit(); }
@@ -132,7 +131,7 @@
       if (ENDPOINT) {
         const claim = { memberId, ...(pin ? { pin } : {}) };
         if (memberId === 'm1' && ownerInvite) claim.ownerInvite = ownerInvite;
-        const response = await call('POST', '/join', claim);
+        const response = await call('POST', '/join', claim, AbortSignal.timeout(10000));
         me.status = response.device.status;
         me.owner = !!response.device.owner;
         ownerInvite = '';
@@ -147,7 +146,7 @@
           : err.status === 429 ? 'Too many attempts. Try again in a minute.'
           : 'Couldn’t join. Check your connection and try again.';
         paint(); document.getElementById('crew-pin')?.focus();
-      } else if (!quiet) msg('Could not join Crew. Check your connection and try again.', true);
+      } else if (!quiet && !ownerProfile()) msg('Could not join Crew. Check your connection and try again.', true);
       return;
     } finally { joining = false; }
     computeMine(window.CHADApp ? CHADApp.state() : { entries: [] });
@@ -156,13 +155,20 @@
   }
   // Arjunsells (m1) never taps Join: this phone's local profile is the claim, made quietly in the background.
   // The server holds it as pending until the owner seat is confirmed, so no link, QR or PIN is ever needed.
-  let autoTried = 0;
+  let autoTried = 0, autoJoining = null;
+  const ownerProfile = () => window.CHADProfile13?.get()?.memberId === 'm1';
   function autoJoin() {
+    if (autoJoining) return autoJoining;
     if (!ENDPOINT || joining || read(K.me, null)) return;
-    const prof = window.CHADProfile13?.get();
-    if (!prof || prof.memberId !== 'm1' || Date.now() - autoTried < 20000) return;
+    if (!ownerProfile() || Date.now() - autoTried < 20000) return;
     autoTried = Date.now();
-    join('m1', undefined, true);
+    autoJoining = join('m1', undefined, true).finally(() => { autoJoining = null; });
+    return autoJoining;
+  }
+  async function refresh() {
+    const joining = autoJoin();
+    if (joining) await joining;
+    return flush();
   }
   async function approve(deviceId, reject) {
     try { await call('POST', '/approve', { deviceId, reject: !!reject }); } catch (err) { msg('Could not approve. Try again.', true); }
@@ -192,6 +198,7 @@
     const page = document.getElementById('crew-page');
     if (!page) return;
     const me = read(K.me, null), mirror = document.getElementById('mirror13');
+    const isOwner = ownerProfile() || me?.memberId === 'm1';
     const wrap = h('div', 'cw');
     const daily = mine[today()];
     const todayPoints = Number(!!daily?.logged) + Number(!!daily?.proteinHit);
@@ -228,7 +235,7 @@
       wrap.append(sec);
     }
 
-    if (pinMember) {
+    if (pinMember && !isOwner) {
       const form = h('form', 'cw-pin');
       const label = h('label', 'cw-label', 'Crew PIN'); label.htmlFor = 'crew-pin';
       const input = h('input', 'ch-input');
@@ -242,7 +249,9 @@
       form.addEventListener('submit', event => { event.preventDefault(); if (!joining) join(pinMember, input.value); });
       wrap.append(form);
     } else if (!me || (ENDPOINT && me.status === 'local')) {
-      if (choosing) {
+      if (isOwner) {
+        autoJoin();   // no button: this phone joins by itself
+      } else if (choosing) {
         const pick = h('div', 'cw-pick');
         pick.append(h('p', 'cw-label', 'Who are you?'));
         C.MEMBERS.filter(m => !m.slot).forEach(m => {
@@ -254,8 +263,6 @@
         cancel.addEventListener('click', () => { choosing = false; paint(); });
         pick.append(cancel);
         wrap.append(pick);
-      } else if (ENDPOINT && window.CHADProfile13?.get()?.memberId === 'm1') {
-        autoJoin();   // no button: this phone joins by itself
       } else {
         const b = h('button', 'cw-join', 'Join Crew'); b.type = 'button';
         // v13 onboarding: this phone's local profile (picked once) is the claim. It grants nothing until approved.
@@ -263,15 +270,15 @@
         wrap.append(b);
       }
     }
-    if (!pinMember && me?.status === 'pending' && me.memberId !== 'm1') {
+    if (!pinMember && me?.status === 'pending' && !isOwner) {
       const b = h('button', 'cw-join', 'Enter Crew PIN'); b.type = 'button';
       b.addEventListener('click', () => enterCrew(me.memberId));
       wrap.append(b);
     }
     let status = '';
     if (!ENDPOINT) status = 'Crew sync not switched on yet';
-    else if (me && me.status === 'pending') status = me.memberId === 'm1' ? 'Setting up Crew…' : 'Waiting for Arjunsells to approve';
-    else if (!me && window.CHADProfile13?.get()?.memberId === 'm1') status = online ? 'Setting up Crew…' : 'Offline · will join';
+    else if (me?.status === 'pending') status = isOwner ? 'Setting up Crew…' : 'Waiting for Arjunsells to approve';
+    else if (!me && isOwner) status = online ? 'Setting up Crew…' : 'Offline · will join';
     else if (me && me.status === 'rejected') status = 'Not approved for this Crew';
     else if (me && !online) status = 'Offline · will sync';
     else if (me) status = read(K.synced, 0) ? 'Synced ' + ago(read(K.synced, 0)) : 'Syncing…';
@@ -283,13 +290,13 @@
   document.addEventListener('chad:render', ev => {
     try { computeMine((ev.detail && ev.detail.state) || { entries: [] }); } catch (err) { console.error(err); }
     if (!document.getElementById('crew')?.hidden) paint();
-    autoJoin();
-    flush(); // fire-and-forget; never blocks logging
+    refresh(); // fire-and-forget; never blocks logging
   });
-  document.addEventListener('chad:view', ev => { if (ev.detail && ev.detail.id === 'crew') { autoJoin(); paint(); flush(); } });
-  window.addEventListener('online', () => { autoTried = 0; autoJoin(); flush(); });
+  document.addEventListener('chad:view', ev => { if (ev.detail?.id === 'crew') { paint(); refresh(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  window.addEventListener('online', () => { autoTried = 0; refresh(); });
   window.addEventListener('offline', () => { online = false; paint(); });
-  setInterval(() => { if (!document.hidden) flush(); }, 60000);
+  setInterval(() => { if (!document.hidden) refresh(); }, 60000);
 
   window.CHADCrew13 = {
     me() { const m = read(K.me, null); return m ? { memberId: m.memberId, name: memberName(m.memberId), status: m.status } : null; },
@@ -319,13 +326,17 @@
     board() { return lastBoard ? Object.assign({}, lastBoard, { rows: boardRows() }) : { rows: boardRows() }; },
     // Coach (v13b): the ONLY coach network call. Signed like every Crew request; sends exactly {messages} (text turns the
     // member chose to send after opting in) and nothing from the journal. Resolves {reply}; rejects with err.code in
-    // off | not-joined | not-approved | bad-request | offline | not-deployed | not-allowed | busy | server | empty.
+    // off | setting-up | not-joined | not-approved | bad-request | offline | not-deployed | not-allowed | busy | server | empty.
     async coach(messages) {
       const fail = (code, status) => { const e = new Error(code); e.code = code; if (status) e.status = status; return e; };
       if (!ENDPOINT) throw fail('off');
-      const m = read(K.me, null);
-      if (!m) throw fail('not-joined');
-      if (m.status !== 'approved') throw fail('not-approved');
+      let m = read(K.me, null);
+      if (m?.status !== 'approved') {
+        await refresh();
+        m = read(K.me, null);
+      }
+      const owner = ownerProfile() || m?.memberId === 'm1';
+      if (m?.status !== 'approved') throw fail(owner ? 'setting-up' : m ? 'not-approved' : 'not-joined');
       if (!Array.isArray(messages)) throw fail('bad-request');
       let clean = messages.slice(-12).map(x => ({ role: x && x.role === 'assistant' ? 'assistant' : 'user', content: String((x && x.content) || '').trim().slice(0, 2000) })).filter(x => x.content);
       while (clean.length > 1 && clean.reduce((n, x) => n + x.content.length, 0) > 6000) clean = clean.slice(1);
@@ -333,12 +344,15 @@
       if (navigator.onLine === false) throw fail('offline');
       let out;
       try { out = await call('POST', '/coach', { messages: clean }); }
-      catch (e) { throw fail(e.status === 404 ? 'not-deployed' : e.status === 401 || e.status === 403 ? 'not-allowed' : e.status === 429 ? 'busy' : e.status ? 'server' : 'offline', e.status); }
+      catch (e) {
+        if (e.status === 401 || e.status === 403) throw fail(owner ? 'setting-up' : 'not-allowed', e.status);
+        throw fail(e.status === 404 ? 'not-deployed' : e.status === 429 ? 'busy' : e.status ? 'server' : 'offline', e.status);
+      }
       const reply = out && typeof out.reply === 'string' ? out.reply.trim().slice(0, 4000) : '';
       if (!reply) throw fail('empty');
       return { reply };
     },
     on(cb) { if (typeof cb === 'function') listeners.push(cb); },
-    flush, paint, _keys: keys
+    refresh, flush, paint, _keys: keys
   };
 })();

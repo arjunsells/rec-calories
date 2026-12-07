@@ -20,6 +20,7 @@
   const ERR = {
     off: 'Online answers aren’t switched on yet. Logging, plans and questions about your own data still work here.',
     join: 'Join Crew (and get approved) to use online answers.',
+    setup: 'Coach online is setting up — try again in a minute',
     offline: 'You’re offline. I can still log food, change plans and answer from your own data.',
     busy: 'Busy, try again in a minute.',
     other: 'Could not get an answer. Try again.'
@@ -53,7 +54,10 @@
   function loadChat(id) {
     try {
       const v = JSON.parse(localStorage.getItem(chatKey(id)) || '[]');
-      return Array.isArray(v) ? v.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text).slice(-CAP).map(m => Object.assign({ role: m.role, text: m.text.slice(0, 4000), at: +m.at || 0 }, m.net ? { net: true } : {})) : [];
+      return Array.isArray(v) ? v.filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text).slice(-CAP).map(m => {
+        const text = id === 'm1' && m.role === 'assistant' && !m.net && m.text === ERR.join ? ERR.setup : m.text;
+        return Object.assign({ role: m.role, text: text.slice(0, 4000), at: +m.at || 0 }, m.net ? { net: true } : {});
+      }) : [];
     } catch { return []; }
   }
   function persist() {
@@ -953,6 +957,7 @@
       if (asker !== who) return;
       const code = err && err.code;
       if (code === 'off' || code === 'not-deployed') say(ERR.off);
+      else if (code === 'setting-up') say(ERR.setup);
       else if (code === 'not-joined' || code === 'not-approved') say(ERR.join, choices([['Open Crew', () => { close(); A()?.showView('crew'); }]]));
       else if (code === 'offline') say(ERR.offline);
       else if (code === 'busy') say(ERR.busy);
@@ -1083,6 +1088,7 @@
   }
   function open() {
     if (!A()) return;
+    window.CHADCrew13?.refresh();
     if (!dlg) build();
     useMember();
     paintHead(); paintChips(); paintLog();

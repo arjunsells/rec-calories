@@ -152,11 +152,16 @@ async function browserChecks() {
         assert.equal(await u.page.locator('.cw-sync').textContent(), 'Setting up Crew…');
         assert.equal(await u.page.locator('#message:not(:empty)').count(), 0);
         await u.page.screenshot({ path: SHOTS + '/crew-owner-auto-pending.png' });
-        const dv = api.store.db.devices.find(d => d.memberId === 'm1'); dv.status = 'approved'; dv.owner = true;   // stands in for the server-side owner confirmation
+        await flush(u);
+        const dv = api.store.db.devices.find(d => d.memberId === 'm1');
+        dv.status = 'approved'; dv.owner = true;   // stands in for the server-side owner confirmation
+        assert.equal((await me(u)).status, 'pending');
+        await u.page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await u.page.waitForFunction(() => CHADCrew13.me()?.status === 'approved', null, { timeout: 5000 });
+        pass('browser: returning to the visible app refreshes the owner approval');
         continue;
       }
       await u.page.locator('.cw-join').tap();
-      if (u === A) await u.page.screenshot({ path: SHOTS + '/crew-pick-light.png' });
       if (await u.page.locator(`.cw-pick [data-member=${u.p.id}]`).count()) await u.page.locator(`.cw-pick [data-member=${u.p.id}]`).tap();
       // v13 Crew PIN: m2/m3 enter the 6-digit Crew PIN before joining (synthetic PIN; the dev store has no PIN check)
       assert.equal(await u.page.locator('#crew-pin').count(), 1, u.p.name + ': Crew PIN form for non-owner members');
@@ -173,10 +178,15 @@ async function browserChecks() {
     const boards = [await rows(A), await rows(D), await rows(S)];
     assert.deepEqual(boards[1], boards[0]); assert.deepEqual(boards[2], boards[0]);
     const b = Object.fromEntries(boards[0].map(r => [r.id, r]));
-    assert.equal(b.m1.points, 2); assert.equal(b.m3.points, 2); assert.equal(b.m2.points, 1);
-    assert.equal(b.m1.rank, 1); assert.equal(b.m3.rank, 1); assert.equal(b.m2.rank, 3);
+    const monday = core.weekStart(DAY);
+    const expectedPoints = [2 + (YDAY >= monday ? 2 : 0) + (D2 >= monday ? 1 : 0),
+      1 + (YDAY >= monday ? 1 : 0), 2 + (D2 >= monday ? 1 : 0)];
+    PEOPLE.forEach(({ id }, i) => {
+      assert.equal(b[id].points, expectedPoints[i], id + ' weekly points');
+      assert.equal(b[id].rank, 1 + expectedPoints.filter(points => points > expectedPoints[i]).length, id + ' rank');
+    });
     assert.equal(b.m1.streak, 3); assert.equal(b.m2.streak, 2); assert.equal(b.m3.streak, 1);
-    pass('browser: three devices see identical standings (tie at rank 1, streaks 3/2/1)');
+    pass('browser: three devices see identical weekly points and ranks, with streaks 3/2/1');
     for (const u of [A, D, S]) {
       const ls = await u.page.evaluate(() => JSON.stringify(Object.assign({}, localStorage)));
       PEOPLE.filter(o => o !== u.p).forEach(o => o.food.forEach(f => assert.ok(!ls.includes(f[1]), u.p.name + ' holds no food of ' + o.name)));
@@ -203,15 +213,15 @@ async function browserChecks() {
     pass('offline: food logged instantly, result waits in outbox, "Offline · will sync"');
     await fetch(apiUrl + '/__up', { method: 'POST' });
     await flush(D); await flush(D); await flush(A);
-    assert.equal((await rows(A)).find(r => r.id === 'm2').points, 2);
+    assert.equal((await rows(A)).find(r => r.id === 'm2').points, expectedPoints[1] + 1);
     await flush(D); await flush(A);
-    assert.equal((await rows(A)).find(r => r.id === 'm2').points, 2);
+    assert.equal((await rows(A)).find(r => r.id === 'm2').points, expectedPoints[1] + 1);
     assert.equal(Object.keys(await D.page.evaluate(() => JSON.parse(localStorage.getItem('chad.crew13.outbox')))).length, 0);
     pass('reconnect: one push, point counted once (push twice -> same points)');
     await D.page.locator('#undo-toast button').first().tap().catch(async () => { await D.page.evaluate(() => document.querySelector('#undo-toast button').click()); });
     await D.page.waitForFunction(() => !JSON.parse(localStorage.getItem('rec-calories-v1')).entries.some(e => e.id === 'm2-shake'));
     await flush(D); await flush(A);
-    assert.equal((await rows(A)).find(r => r.id === 'm2').points, 1); pass('Undo of the food removes the point after sync');
+    assert.equal((await rows(A)).find(r => r.id === 'm2').points, expectedPoints[1]); pass('Undo of the food removes the point after sync');
     // screenshots: standings light + dark
     await crewTab(A); await flush(A);
     await A.page.screenshot({ path: SHOTS + '/crew-light.png' });
@@ -228,6 +238,16 @@ async function browserChecks() {
     await L.page.emulateMedia({ colorScheme: 'dark' });
     await L.page.screenshot({ path: SHOTS + '/crew-local-dark.png' });
     pass('no endpoint: local board + "Crew sync not switched on yet"');
+    await L.page.clock.setFixedTime(new Date('2026-12-08T12:00:00+09:30'));
+    await L.page.evaluate(() => {
+      const s = CHADApp.state();
+      const settings = { phaseMode: 'custom', customGoals: [1900, 150, 150, 45] };
+      const entries = ['2026-12-07', '2026-12-08'].map(day => ({ id: 'qa-' + day, day, name: 'Synthetic meal', kcal: 450, protein: 155 }));
+      const goalLog13 = [{ from: '2026-12-07', settings }, { from: '2026-12-08', settings: { ...settings, pending13: true } }];
+      CHADApp.save({ ...s, entries, goalLog13, targetsPending13: true });
+    });
+    assert.equal((await rows(L))[0].points, 3, 'yesterday earned both points; today only earns the food point');
+    pass('pending targets do not remove past protein points');
     assert.deepEqual(errors, [], 'no page errors');
   } finally { await browser.close(); api.server.close(); app.close(); }
 }

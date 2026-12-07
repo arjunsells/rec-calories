@@ -418,13 +418,20 @@ const overflow = page => page.evaluate(() => {
     await ctx.close();
 
     /* ================= B: m2 online (mocked signed /coach on the Crew Worker) ================= */
-    let mode = 200, boardStatus = 'approved', reply = '## Creatine\n- Creatine is well studied.\n- Ask your clinician if you have a health condition.';
+    let mode = 200, boardMember = 'm2', boardStatus = 'approved', reply = '## Creatine\n- Creatine is well studied.\n- Ask your clinician if you have a health condition.';
+    let boardCalls = 0, waitForJoin;
     const coachCalls = [];
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type,x-crew-key,x-crew-ts,x-crew-nonce,x-crew-sig', 'access-control-allow-methods': 'GET,POST,OPTIONS', 'content-type': 'application/json' };
     const mock = route => {
       const r = route.request(), u = new URL(r.url());
       if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors, body: '' });
-      if (u.pathname === '/board') return route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ me: { memberId: 'm2', status: boardStatus, owner: false }, members: [], results: [], pending: [] }) });
+      if (u.pathname === '/join') return waitForJoin.then(() => route.fulfill({ status: 200, headers: cors, body: JSON.stringify({ device: { status: 'pending', owner: false } }) }));
+      if (u.pathname === '/board') {
+        boardCalls++;
+        const approved = boardStatus === 'approved';
+        const board = { me: { memberId: boardMember, status: boardStatus, owner: boardMember === 'm1' && approved } };
+        return route.fulfill({ status: 200, headers: cors, body: JSON.stringify(approved ? { ...board, members: [], results: [], pending: [] } : board) });
+      }
       if (u.pathname === '/results') return route.fulfill({ status: 200, headers: cors, body: '{"applied":0}' });
       if (u.pathname === '/coach') {
         coachCalls.push({ headers: r.headers(), body: r.postData() });
@@ -517,6 +524,53 @@ const overflow = page => page.evaluate(() => {
     await tap(page, 'Open Crew');
     ok('Crew link closes the coach and shows Crew', await page.evaluate(() => !document.getElementById('coach13').open && !document.getElementById('crew').hidden));
     ok('no page errors (B)', errors.length === 0, errors.slice(0, 3).join(' / '));
+    await ctx.close();
+
+    /* ================= m1 can ask while approval is catching up ================= */
+    boardMember = 'm1';
+    const setup = 'Coach online is setting up — try again in a minute';
+    const oldGate = 'Join Crew (and get approved) to use online answers.';
+    let finishJoin;
+    waitForJoin = new Promise(resolve => { finishJoin = resolve; });
+    ({ ctx, page, errors } = await open(browser, { endpoint: MOCK, coach: mock, extra: {
+      'chad.coach13.chat.m1': JSON.stringify([{ role: 'assistant', text: oldGate }])
+    } }));
+    const owner = page;
+    allErrors.push(['owner', errors]);
+    const dialogs = [];
+    owner.on('dialog', d => { dialogs.push(d.type()); return d.dismiss(); });
+    await openCoach(owner);
+    ok('owner upgrade replaces the old saved Crew gate', await lastCoach(owner) === setup);
+    const ownerCalls = coachCalls.length;
+    await owner.fill('#coach13-input', 'Hi');
+    await owner.click('#coach13-send');
+    await owner.locator('#coach13-log .c13__thinking').waitFor();
+    ok('first Coach send waits for the automatic owner claim', await owner.evaluate(() => CHADCrew13.me()) === null && coachCalls.length === ownerCalls);
+    finishJoin();
+    await owner.waitForFunction(() => !document.querySelector('#coach13-log .c13__thinking'));
+    ok('pending owner gets a calm line with no buttons, toast, dialog or online chat request',
+      await lastCoach(owner) === setup && await owner.locator('#coach13-log button').count() === 0 &&
+      await owner.locator('#message:not(:empty)').count() === 0 && dialogs.length === 0 && coachCalls.length === ownerCalls);
+    await send(owner, 'How much protein is left?');
+    ok('pending owner can still ask about local data', /protein left/i.test(await lastCoach(owner)) && coachCalls.length === ownerCalls, await lastCoach(owner));
+    await owner.evaluate(() => CHADCrew13.flush());
+    boardStatus = 'approved';
+    reply = 'Hi! How can I help today?';
+    ok('server confirmation leaves the owner cache pending until a refresh', await owner.evaluate(() => CHADCrew13.me()?.status) === 'pending');
+    await send(owner, 'Hi', 50);
+    await owner.getByText(reply, { exact: true }).waitFor({ timeout: 8000 });
+    ok('Hi refreshes owner approval and gets one signed online reply without Crew join copy',
+      coachCalls.length === ownerCalls + 1 && coachCalls.at(-1).headers['x-crew-sig'] &&
+      JSON.parse(coachCalls.at(-1).body).messages.at(-1).content === 'Hi' &&
+      await owner.evaluate(() => CHADCrew13.me()?.status) === 'approved' &&
+      !/Join Crew|Open Crew|Crew PIN/.test(await owner.locator('#coach13').innerText()));
+    await owner.screenshot({ path: path.join(SHOTS, 'coach-owner-online-390.png') });
+    await owner.locator('#coach13-close').click();
+    await owner.evaluate(() => CHADCrew13.flush());
+    const beforeTab = boardCalls;
+    await openCoach(owner);
+    ok('opening the Coach tab refreshes Crew status without a send', boardCalls > beforeTab && coachCalls.length === ownerCalls + 1);
+    ok('no page errors (owner)', errors.length === 0, errors.slice(0, 3).join(' / '));
     await ctx.close();
 
     /* ================= member isolation: m2 and m3 on separate phones, then a repick ================= */
