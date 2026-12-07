@@ -66,6 +66,29 @@ export async function askCoach(request, body, env, store) {
   }
 }
 
+export async function scanFood(request, body, env) {
+  if (request.method !== 'POST') return failure(405, 'post-required');
+  if (!env.ALLOWED_ORIGIN || request.headers.get('origin') !== env.ALLOWED_ORIGIN) {
+    return failure(403, 'origin-required');
+  }
+  const input = readEstimate(body);
+  if (!input) return failure(400, 'invalid-input');
+  if (!env.AI) return failure(503, 'estimate-unavailable');
+
+  const now = Date.now();
+  const quota = await env.DB.prepare(`INSERT INTO public_scan_usage(id, day, day_count, minute, minute_count)
+    VALUES (1, ?, 1, ?, 1)
+    ON CONFLICT(id) DO UPDATE SET day = excluded.day, minute = excluded.minute,
+      day_count = CASE WHEN day = excluded.day THEN day_count + 1 ELSE 1 END,
+      minute_count = CASE WHEN minute = excluded.minute THEN minute_count + 1 ELSE 1 END
+    WHERE (day != excluded.day OR day_count < 90) AND (minute != excluded.minute OR minute_count < 8)`)
+    .bind(Math.floor(now / 86400000), Math.floor(now / 60000)).run();
+  if (!quota.meta.changes) return failure(429, 'scan-rate-limit');
+
+  try { return await estimateFood(env.AI, input); }
+  catch { return failure(503, 'estimate-unavailable'); }
+}
+
 function readEstimate(body) {
   let data;
   try { data = JSON.parse(body); } catch { return null; }

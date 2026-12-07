@@ -263,13 +263,20 @@
     me() { const m = read(K.me, null); return m ? { memberId: m.memberId, name: memberName(m.memberId), status: m.status } : null; },
     hosted: !!ENDPOINT,
     async estimate(input) {
-      if (read(K.me, null)?.status !== 'approved') throw Object.assign(new Error('Join Crew'), { kind: 'join-crew' });
       try {
-        return await call('POST', '/estimate', input, AbortSignal.timeout(45000));
+        const response = await fetch(ENDPOINT + '/food-scan', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(input),
+          credentials: 'omit',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(45000)
+        });
+        if (response.ok) return await response.json();
+        const kind = response.status === 429 ? 'limit' : response.status === 413 ? 'large' : 'failed';
+        throw Object.assign(new Error('Food estimate unavailable'), { kind });
       } catch (err) {
-        const kind = err.status === 401 || err.status === 403 ? 'join-crew' : err.status === 429 ? 'limit'
-          : err.status === 413 ? 'large' : err.name === 'TimeoutError' ? 'timeout' : err.status ? 'failed' : 'network';
-        throw Object.assign(err, { kind });
+        throw Object.assign(err, { kind: err.kind || (err.name === 'TimeoutError' ? 'timeout' : 'network') });
       }
     },
     async putPhoto(day, photo) {

@@ -227,7 +227,6 @@
 
   /* ---- estimates ---- */
   const TROUBLE = {
-    'join-crew': ['Join Crew for food estimates', 'Once your phone is approved, retry this photo. You can still add food manually.', 'crew'],
     off: [OFFLINE, 'Your photo is safe here.', 'retry'],
     network: [OFFLINE, 'Your photo is saved. Try again when you’re online.', 'retry'],
     timeout: [OFFLINE, 'It took too long to answer. Your photo is safe here.', 'retry'],
@@ -414,7 +413,6 @@
       ways.querySelector('#n12-search').insertAdjacentHTML('afterbegin', icon('magnifier', 20));
       ways.querySelector('#n12-describe').insertAdjacentHTML('afterbegin', icon('pencil', 20));
       body.append(ways);
-      if (fix === 'crew') body.append(button('Open Crew', () => window.CHADApp.showView('crew'), 'ch-btn ch-btn--block'));
       if (fix === 'setup') body.append(button(d.errorKind === 'auth' ? 'Advanced › paste setup link' : 'AI settings', () => { d.add = null; U().closeSheets(); U().goSetup(); }, 'ch-btn ch-btn--block', 'n12-setup'));   // Settings wins over going back to the meal
       if (fix === 'retake' && d.photoId) body.append(button('Retake photo', () => { discard(d, true); open(d.source === 'label' ? 'label' : 'food', context); }, 'ch-btn ch-btn--block', 'n12-retake'));
       body.append(button('Discard', () => discard(d), 'ch-link ch-link--danger', 'n12-discard'));

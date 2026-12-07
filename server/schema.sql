@@ -39,3 +39,10 @@ CREATE TABLE IF NOT EXISTS coach_usage (
   day INTEGER NOT NULL, day_count INTEGER NOT NULL,
   minute INTEGER NOT NULL, minute_count INTEGER NOT NULL
 );
+
+-- Shared cap keeps unsigned food estimates bounded independently of Crew usage.
+CREATE TABLE IF NOT EXISTS public_scan_usage (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  day INTEGER NOT NULL, day_count INTEGER NOT NULL,
+  minute INTEGER NOT NULL, minute_count INTEGER NOT NULL
+);

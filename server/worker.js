@@ -1,7 +1,7 @@
 // CHAD v13 Crew — Cloudflare Worker + D1. Private signed leaderboard.
 // Bundle with crewcore13.js (wrangler resolves the import). Binding: env.DB (D1). Var: env.ALLOWED_ORIGIN (the app origin).
 import core from '../crewcore13.js';
-import { askCoach } from './coach.js';
+import { askCoach, scanFood } from './coach.js';
 
 function d1Store(db, inviteDigest) {
   return {
@@ -46,14 +46,16 @@ export default {
       'access-control-allow-headers': 'content-type,x-crew-key,x-crew-ts,x-crew-nonce,x-crew-sig', 'access-control-max-age': '600', vary: 'origin'
     } : {};
     const url = new URL(request.url);
-    const limit = url.pathname === '/estimate' ? 1500000 : 64000;
+    const limit = ['/estimate', '/food-scan'].includes(url.pathname) ? 1500000 : 64000;
     if (Number(request.headers.get('content-length')) > limit) return new Response(null, { status: 413, headers: cors });
     const body = request.method === 'GET' || request.method === 'OPTIONS' ? '' : await request.text();
     if (body.length > limit) return new Response('{"error":"too-large"}', { status: 413, headers: cors });
     try {
       const store = d1Store(env.DB, env.OWNER_INVITE_DIGEST);
-      const out = ['/coach', '/estimate'].includes(url.pathname) && request.method !== 'OPTIONS'
-        ? await askCoach(request, body, env, store)
+      const out = url.pathname === '/food-scan' && request.method !== 'OPTIONS'
+        ? await scanFood(request, body, env)
+        : ['/coach', '/estimate'].includes(url.pathname) && request.method !== 'OPTIONS'
+          ? await askCoach(request, body, env, store)
         : await core.handle(store, { method: request.method, path: url.pathname, headers: request.headers, body });
       return new Response(out.body == null ? null : JSON.stringify(out.body), { status: out.status, headers: Object.assign({ 'content-type': 'application/json', 'cache-control': 'no-store' }, cors) });
     } catch (err) {

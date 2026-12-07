@@ -4,7 +4,7 @@
 // Screens are drawn by quest12.js, Gym mode by gym11.js, the add-food sheet by builder11.js; navigation, sheets and
 // toasts live in ux12.js.
 (() => {
-  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13e', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
+  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13f', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
   const $ = id => document.getElementById(id);
   const M = () => window.CHADMotion;
   const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }), integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -625,7 +625,7 @@
     const hosted = window.CHADCrew13?.hosted && !r.custom && !r.token && r.mode !== 'key';
     const status = hosted ? 'hosted' : r.mode !== 'proxy' ? r.mode : aiCheck === 'checking' ? 'checking' : aiRejected ? 'rejected' : aiCheck || 'set';
     const [title, text, dot] = {
-      hosted: ['Included with Crew', 'Food estimates use the shared CHAD AI service once your phone is approved.', 'set'],
+      hosted: ['Ready', 'Food estimates use the shared CHAD AI service.', 'set'],
       key: ['Own key', 'Photo estimates go straight to OpenAI with your key.', 'set'],
       set: ['Ready', `Photo estimates go through ${where}.`, 'set'],
       checking: ['Checking…', `Looking for ${where}.`, 'checking'],
