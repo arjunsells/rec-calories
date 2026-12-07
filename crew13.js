@@ -123,7 +123,7 @@
     pinMember = memberId; pinError = ''; paint();
     document.getElementById('crew-pin')?.focus();
   }
-  async function join(memberId, pin) {
+  async function join(memberId, pin, quiet) {
     if (joining) return;
     joining = true;
     choosing = false;
@@ -132,18 +132,7 @@
       if (ENDPOINT) {
         const claim = { memberId, ...(pin ? { pin } : {}) };
         if (memberId === 'm1' && ownerInvite) claim.ownerInvite = ownerInvite;
-        const send = () => call('POST', '/join', claim);
-        let response;
-        try { response = await send(); }
-        catch (err) {
-          if (memberId !== 'm1' || err.message !== 'owner-invite-required') throw err;
-          const link = window.prompt('Paste your private Arjunsells owner link to activate Crew on this phone.');
-          if (!link) return;
-          const match = /(?:^|[#&])owner-invite=([a-f0-9]{64})(?:&|$)/i.exec(link.trim());
-          if (!match) throw new Error('invalid-invite');
-          claim.ownerInvite = match[1];
-          response = await send();
-        }
+        const response = await call('POST', '/join', claim);
         me.status = response.device.status;
         me.owner = !!response.device.owner;
         ownerInvite = '';
@@ -158,12 +147,22 @@
           : err.status === 429 ? 'Too many attempts. Try again in a minute.'
           : 'Couldn’t join. Check your connection and try again.';
         paint(); document.getElementById('crew-pin')?.focus();
-      } else msg('Could not join Crew. Check your connection or invite and try again.', true);
+      } else if (!quiet) msg('Could not join Crew. Check your connection and try again.', true);
       return;
     } finally { joining = false; }
     computeMine(window.CHADApp ? CHADApp.state() : { entries: [] });
     paint();
     flush();
+  }
+  // Arjunsells (m1) never taps Join: this phone's local profile is the claim, made quietly in the background.
+  // The server holds it as pending until the owner seat is confirmed, so no link, QR or PIN is ever needed.
+  let autoTried = 0;
+  function autoJoin() {
+    if (!ENDPOINT || joining || read(K.me, null)) return;
+    const prof = window.CHADProfile13?.get();
+    if (!prof || prof.memberId !== 'm1' || Date.now() - autoTried < 20000) return;
+    autoTried = Date.now();
+    join('m1', undefined, true);
   }
   async function approve(deviceId, reject) {
     try { await call('POST', '/approve', { deviceId, reject: !!reject }); } catch (err) { msg('Could not approve. Try again.', true); }
@@ -255,6 +254,8 @@
         cancel.addEventListener('click', () => { choosing = false; paint(); });
         pick.append(cancel);
         wrap.append(pick);
+      } else if (ENDPOINT && window.CHADProfile13?.get()?.memberId === 'm1') {
+        autoJoin();   // no button: this phone joins by itself
       } else {
         const b = h('button', 'cw-join', 'Join Crew'); b.type = 'button';
         // v13 onboarding: this phone's local profile (picked once) is the claim. It grants nothing until approved.
@@ -269,7 +270,8 @@
     }
     let status = '';
     if (!ENDPOINT) status = 'Crew sync not switched on yet';
-    else if (me && me.status === 'pending') status = 'Waiting for Arjunsells to approve';
+    else if (me && me.status === 'pending') status = me.memberId === 'm1' ? 'Setting up Crew…' : 'Waiting for Arjunsells to approve';
+    else if (!me && window.CHADProfile13?.get()?.memberId === 'm1') status = online ? 'Setting up Crew…' : 'Offline · will join';
     else if (me && me.status === 'rejected') status = 'Not approved for this Crew';
     else if (me && !online) status = 'Offline · will sync';
     else if (me) status = read(K.synced, 0) ? 'Synced ' + ago(read(K.synced, 0)) : 'Syncing…';
@@ -281,10 +283,11 @@
   document.addEventListener('chad:render', ev => {
     try { computeMine((ev.detail && ev.detail.state) || { entries: [] }); } catch (err) { console.error(err); }
     if (!document.getElementById('crew')?.hidden) paint();
+    autoJoin();
     flush(); // fire-and-forget; never blocks logging
   });
-  document.addEventListener('chad:view', ev => { if (ev.detail && ev.detail.id === 'crew') { paint(); flush(); } });
-  window.addEventListener('online', () => flush());
+  document.addEventListener('chad:view', ev => { if (ev.detail && ev.detail.id === 'crew') { autoJoin(); paint(); flush(); } });
+  window.addEventListener('online', () => { autoTried = 0; autoJoin(); flush(); });
   window.addEventListener('offline', () => { online = false; paint(); });
   setInterval(() => { if (!document.hidden) flush(); }, 60000);
 

@@ -125,10 +125,10 @@
         return reply(200, { device: dev });
       }
       const hasOwner = all.some(d => d.owner);   // any owner row, whatever its status, locks the seat for good
-      const owner = m.id === 'm1' && !hasOwner;
-      if (owner && store.authorizeOwner && !(await store.authorizeOwner(data.ownerInvite))) {
-        return reply(403, { error: 'owner-invite-required' });
-      }
+      let owner = m.id === 'm1' && !hasOwner;
+      // No invite, no seat: a claim without the private owner proof is only a pending request. It sees nothing and
+      // changes nothing until the owner seat is confirmed on the server side, so the owner phone never needs a link.
+      if (owner && store.authorizeOwner && !(await store.authorizeOwner(data.ownerInvite))) owner = false;
       let approved = owner;
       if (!owner && m.id !== 'm1' && store.authorizeMemberPin) {
         const error = await store.authorizeMemberPin(data.pin, now);

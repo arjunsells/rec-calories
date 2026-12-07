@@ -83,6 +83,25 @@ async function nodeApiChecks() {
     assert.ok(pending.some(p => p.memberId === 'm3'));
     assert.equal((await call(c, 'GET', '/board')).body.results, undefined); pass('pending device sees no results');
   } finally { s.server.close(); }
+  // Hosted Worker rule: the owner seat needs the private invite. A claim without it must NOT error: it is held as pending.
+  const g = await dev.start(0, undefined, 'synthetic-owner-invite');
+  const gurl = 'http://127.0.0.1:' + g.port;
+  const gcall = async (k, method, path, data) => {
+    const body = data ? JSON.stringify(data) : '';
+    const r = await fetch(gurl + path, { method, headers: Object.assign({ 'content-type': 'application/json' }, await core.sign(k, method, path, body)), body: method === 'GET' ? undefined : body });
+    return { status: r.status, body: await r.json().catch(() => null) };
+  };
+  try {
+    const [p1, p2, p3] = [await mk(), await mk(), await mk()];
+    const j1 = await gcall(p1, 'POST', '/join', { memberId: 'm1' });
+    assert.equal(j1.status, 200); assert.equal(j1.body.device.status, 'pending'); assert.equal(j1.body.device.owner, false);
+    assert.equal((await gcall(p1, 'POST', '/join', { memberId: 'm1' })).body.device.status, 'pending');
+    const seen = await gcall(p1, 'GET', '/board'); assert.equal(seen.status, 200); assert.equal(seen.body.results, undefined);
+    assert.equal((await gcall(p1, 'POST', '/approve', { deviceId: j1.body.device.id })).status, 403); pass('owner claim without the invite is held pending, never an error, and gets no power');
+    const j2 = await gcall(p2, 'POST', '/join', { memberId: 'm1', ownerInvite: 'synthetic-owner-invite' });
+    assert.equal(j2.body.device.status, 'approved'); assert.equal(j2.body.device.owner, true);
+    assert.equal((await gcall(p3, 'POST', '/join', { memberId: 'm1' })).body.device.status, 'pending'); pass('owner claim with the invite still owns the seat');
+  } finally { g.server.close(); }
 }
 
 const DAY = core.darwinDay(), YDAY = core.shift(DAY, -1), D2 = core.shift(DAY, -2);
@@ -98,7 +117,7 @@ function journal(p) {
 
 async function browserChecks() {
   fs.mkdirSync(SHOTS, { recursive: true });
-  const api = await dev.start(0), app = await serve(0);
+  const api = await dev.start(0, undefined, 'synthetic-owner-invite'), app = await serve(0);
   const appUrl = 'http://127.0.0.1:' + app.address().port + '/', apiUrl = 'http://127.0.0.1:' + api.port;
   const browser = await webkit.launch();
   const errors = [];
@@ -124,18 +143,27 @@ async function browserChecks() {
   const status = async u => { await flush(u); return (await me(u)).status; };
   try {
     const [A, D, S] = [await open(PEOPLE[0]), await open(PEOPLE[1]), await open(PEOPLE[2])];
+    const prompts = []; A.page.on('dialog', d => { prompts.push(d.message()); d.dismiss(); });
     for (const u of [A, D, S]) {
       await crewTab(u);
+      if (u === A) {   // Arjunsells: no Join button, no prompt, no error toast; the phone joins by itself
+        await u.page.waitForFunction(() => JSON.parse(localStorage.getItem('chad.crew13.me') || 'null')?.status === 'pending');
+        assert.equal(await u.page.locator('.cw-join').count(), 0); assert.equal(prompts.length, 0);
+        assert.equal(await u.page.locator('.cw-sync').textContent(), 'Setting up Crew…');
+        assert.equal(await u.page.locator('#message:not(:empty)').count(), 0);
+        await u.page.screenshot({ path: SHOTS + '/crew-owner-auto-pending.png' });
+        const dv = api.store.db.devices.find(d => d.memberId === 'm1'); dv.status = 'approved'; dv.owner = true;   // stands in for the server-side owner confirmation
+        continue;
+      }
       await u.page.locator('.cw-join').tap();
       if (u === A) await u.page.screenshot({ path: SHOTS + '/crew-pick-light.png' });
       if (await u.page.locator(`.cw-pick [data-member=${u.p.id}]`).count()) await u.page.locator(`.cw-pick [data-member=${u.p.id}]`).tap();
-      // v13 Crew PIN: m2/m3 enter the 6-digit Crew PIN before joining (synthetic PIN; the dev store has no PIN check); m1 never sees it
-      const pinForm = await u.page.locator('#crew-pin').count();
-      assert.equal(pinForm, u.p.id === 'm1' ? 0 : 1, u.p.name + ': Crew PIN form only for non-owner members');
-      if (pinForm) { await u.page.locator('#crew-pin').fill('000000'); await u.page.locator('.cw-pin .cw-join').tap(); }
+      // v13 Crew PIN: m2/m3 enter the 6-digit Crew PIN before joining (synthetic PIN; the dev store has no PIN check)
+      assert.equal(await u.page.locator('#crew-pin').count(), 1, u.p.name + ': Crew PIN form for non-owner members');
+      await u.page.locator('#crew-pin').fill('000000'); await u.page.locator('.cw-pin .cw-join').tap();
       await u.page.waitForFunction(() => { const me = JSON.parse(localStorage.getItem('chad.crew13.me') || 'null'); return !!me && me.status !== 'local'; });
     }
-    assert.equal(await status(A), 'approved'); assert.equal(await status(D), 'pending'); assert.equal(await status(S), 'pending'); pass('browser: m1 owns, m2/m3 pending after Join + Crew PIN');
+    assert.equal(await status(A), 'approved'); assert.equal((await me(A)).owner, true); assert.equal(await status(D), 'pending'); assert.equal(await status(S), 'pending'); pass('browser: m1 joins by itself and is confirmed as owner; m2/m3 pending after Join + Crew PIN');
     await flush(A);
     await A.page.locator('.cw-approve').first().waitFor({ timeout: 5000 });
     await A.page.screenshot({ path: SHOTS + '/crew-approve-light.png' });

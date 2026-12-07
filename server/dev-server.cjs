@@ -5,12 +5,13 @@ const http = require('http');
 const fs = require('fs');
 const core = require('../crewcore13.js');
 
-function memoryStore(file) {
+function memoryStore(file, ownerInvite) {
   const db = { devices: [], results: {}, photos: {}, nonces: {} };
   if (file && fs.existsSync(file)) Object.assign(db, JSON.parse(fs.readFileSync(file, 'utf8')));
   const persist = () => { if (file) fs.writeFileSync(file, JSON.stringify(db)); };
   return {
     db,
+    ...(ownerInvite ? { async authorizeOwner(invite) { return invite === ownerInvite; } } : {}),
     async members() { return core.MEMBERS.filter(m => !m.slot).map(({ id, name, owner }) => ({ id, name, owner: !!owner })); },
     async seenNonce(n, ts) {
       const cut = Date.now() - 10 * 60 * 1000;
@@ -27,8 +28,8 @@ function memoryStore(file) {
   };
 }
 
-function start(port = 0, file) {
-  const store = memoryStore(file);
+function start(port = 0, file, ownerInvite) {
+  const store = memoryStore(file, ownerInvite);
   let down = false;
   const server = http.createServer((req, res) => {
     const origin = req.headers.origin || '';
