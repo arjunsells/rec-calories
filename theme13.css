@@ -135,23 +135,23 @@ main,.ch-view,.ch-view > *{ min-width:0 }
 .ch-btn--primary .ch-icon,.ch-btn--go .ch-icon{ color:var(--ch-on-accent) }
 .ch-datebar__done{ background:var(--ch-ink); color:var(--ch-on-ink); box-shadow:none }
 
-/* ---- tab bar: Today · Gym · Crew in one pill, the ink + at the right edge (right thumb). Yellow stays for each screen's own primary ---- */
+/* ---- tab bar: Today · Gym · Crew · Progress in one pill, the ink + at the right edge (right thumb). Yellow stays for each screen's own primary ---- */
 .ch-tabbar{
-  grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 62px; gap:0;
+  grid-template-columns:repeat(4,minmax(0,1fr)) 62px; gap:0;
   background:var(--ch-glass); box-shadow:var(--ch-glass-edge),var(--ch-shadow-float);
   -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
 }
 .ch-tabbar [data-view="today"]{ grid-column:1; grid-row:1 }
 .ch-tabbar [data-view="training"]{ grid-column:2; grid-row:1 }
 .ch-tabbar [data-view="crew"]{ grid-column:3; grid-row:1 }
-.ch-tabbar [data-view="history"]{ display:none }
+.ch-tabbar [data-view="history"]{ grid-column:4; grid-row:1 }
 .ch-tab{ min-height:48px }
-.ch-tab__label{ font:600 11px/13px var(--ch-font); letter-spacing:.04em; text-transform:uppercase }
+.ch-tab__label{ font:600 11px/13px var(--ch-font); letter-spacing:.02em; text-transform:uppercase; white-space:nowrap }
 .ch-tab[aria-current="page"]{ color:var(--ch-text) }
 .ch-tab[aria-current="page"] .ch-icon{ fill-opacity:.1 }
 .ch-tabbar::before{ background:var(--ch-fill-2) }
 .ch-camera-tab{
-  grid-column:4; grid-row:1; justify-self:end; align-self:center;
+  grid-column:5; grid-row:1; justify-self:end; align-self:center;
   width:54px; height:54px; margin:0; border-radius:50%;
   background:var(--ch-ink); color:var(--ch-on-ink); box-shadow:none;
 }
