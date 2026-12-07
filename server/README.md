@@ -43,3 +43,7 @@ Only identity and daily results: `{memberId, day, logged, proteinHit}`, plus opt
 The frontend calls the Cloudflare Worker at [the Crew endpoint](https://chad-crew.rec-calories.workers.dev). The Worker uses an Oceania D1 database named chad-crew. The browser sends signed requests and the Worker permits the GitHub Pages origin.
 
 For a new installation, bind the D1 database as DB and set ALLOWED_ORIGIN to the frontend origin. Set OWNER_INVITE_DIGEST to the hex SHA-256 digest of a privately generated, 32-byte random invite encoded as lowercase hex. Share the invite only with the owner through the owner enrollment flow. Initialize the database with server/schema.sql and deploy server/worker.js. Keep the plaintext invite, signed requests and device keys out of Git.
+
+## Private online coach
+
+Approved Crew devices can send a signed POST to /coach with a messages array of user/assistant text and receive a reply. The client asks permission before sending chat text to Cloudflare. The service uses Workers AI through an AI binding. Apply the additive coach_usage table from schema.sql when updating an existing database. The table holds only per-member usage counts. The Worker does not save conversations or read private food, photo or fitness records. Temporary inference failure returns 503. A member can send six requests per minute and 35 per UTC day.

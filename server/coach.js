@@ -1,0 +1,58 @@
+// Only the member's selected chat messages enter inference. Do not log or store them.
+import crew from '../crewcore13.js';
+
+const MODEL = '@cf/meta/llama-3.1-8b-instruct-fp8-fast';
+const INSTRUCTIONS = 'You are CHAD, a friendly practical food and training coach. Answer the last user message in plain, concise language. If portions or goals are unclear, ask one helpful question. Label estimates. Encourage sustainable nutrition and training. Do not diagnose, prescribe medical treatment, or suggest extreme restriction. You only see this conversation. You cannot see private records or change the app yourself. Never say that you logged a meal or changed a plan.';
+const failure = (status, error) => ({ status, body: { error } });
+
+function readMessages(body) {
+  let payload;
+  try { payload = JSON.parse(body); } catch { return null; }
+  const messages = payload?.messages;
+  if (!Array.isArray(messages) || !messages.length || messages.length > 12 || messages.at(-1)?.role !== 'user') return null;
+  const chat = [];
+  let total = 0;
+  for (const m of messages) {
+    if (!m || !['user', 'assistant'].includes(m.role) || typeof m.content !== 'string') return null;
+    const content = m.content.trim();
+    total += content.length;
+    if (!content || content.length > 2000 || total > 6000) return null;
+    chat.push({ role: m.role, content });
+  }
+  return chat;
+}
+
+export async function askCoach(request, body, env, store) {
+  if (request.method !== 'POST') return failure(405, 'post-required');
+  const auth = await crew.verify(request.headers, 'POST', '/coach', body);
+  if (!auth.ok) return failure(401, auth.why);
+  const member = await env.DB.prepare("SELECT member_id FROM devices WHERE id = ? AND key = ? AND status = 'approved'")
+    .bind(auth.deviceId, auth.key).first();
+  if (!member) return failure(403, 'approval-required');
+  if (await store.seenNonce(auth.nonce, auth.ts)) return failure(401, 'replayed');
+  const messages = readMessages(body);
+  if (!messages) return failure(400, 'invalid-messages');
+  if (!env.AI) return failure(503, 'coach-unavailable');
+
+  const now = Date.now();
+  const day = Math.floor(now / 86400000);
+  const minute = Math.floor(now / 60000);
+  const quota = await env.DB.prepare(`INSERT INTO coach_usage(member_id, day, day_count, minute, minute_count) VALUES (?, ?, 1, ?, 1)
+    ON CONFLICT(member_id) DO UPDATE SET day = excluded.day, minute = excluded.minute,
+      day_count = CASE WHEN day = excluded.day THEN day_count + 1 ELSE 1 END,
+      minute_count = CASE WHEN minute = excluded.minute THEN minute_count + 1 ELSE 1 END
+    WHERE (day != excluded.day OR day_count < 35) AND (minute != excluded.minute OR minute_count < 6)`)
+    .bind(member.member_id, day, minute).run();
+  if (!quota.meta.changes) return failure(429, 'coach-rate-limit');
+
+  try {
+    const result = await env.AI.run(MODEL, {
+      messages: [{ role: 'system', content: INSTRUCTIONS }, ...messages],
+      max_tokens: 350, temperature: 0.4
+    });
+    const reply = typeof result?.response === 'string' ? result.response.trim() : '';
+    return reply ? { status: 200, body: { reply } } : failure(503, 'coach-unavailable');
+  } catch {
+    return failure(503, 'coach-unavailable');
+  }
+}

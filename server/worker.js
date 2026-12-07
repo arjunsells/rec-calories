@@ -1,6 +1,7 @@
 // CHAD v13 Crew — Cloudflare Worker + D1. Private signed leaderboard.
 // Bundle with crewcore13.js (wrangler resolves the import). Binding: env.DB (D1). Var: env.ALLOWED_ORIGIN (the app origin).
 import core from '../crewcore13.js';
+import { askCoach } from './coach.js';
 
 function d1Store(db, inviteDigest) {
   return {
@@ -48,7 +49,10 @@ export default {
     const body = request.method === 'GET' || request.method === 'OPTIONS' ? '' : await request.text();
     if (body.length > 64000) return new Response('{"error":"too-large"}', { status: 413, headers: cors });
     try {
-      const out = await core.handle(d1Store(env.DB, env.OWNER_INVITE_DIGEST), { method: request.method, path: url.pathname, headers: request.headers, body });
+      const store = d1Store(env.DB, env.OWNER_INVITE_DIGEST);
+      const out = url.pathname === '/coach' && request.method !== 'OPTIONS'
+        ? await askCoach(request, body, env, store)
+        : await core.handle(store, { method: request.method, path: url.pathname, headers: request.headers, body });
       return new Response(out.body == null ? null : JSON.stringify(out.body), { status: out.status, headers: Object.assign({ 'content-type': 'application/json', 'cache-control': 'no-store' }, cors) });
     } catch (err) {
       return new Response('{"error":"server"}', { status: 500, headers: cors });

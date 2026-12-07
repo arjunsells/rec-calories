@@ -33,3 +33,9 @@ CREATE TABLE IF NOT EXISTS photos (
 CREATE UNIQUE INDEX IF NOT EXISTS one_owner ON devices (owner) WHERE owner = 1;
 CREATE TABLE IF NOT EXISTS nonces (nonce TEXT PRIMARY KEY, ts INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS nonces_ts ON nonces (ts);
+-- One transient usage-counter record per approved member. No chat content is kept.
+CREATE TABLE IF NOT EXISTS coach_usage (
+  member_id TEXT PRIMARY KEY REFERENCES members(id),
+  day INTEGER NOT NULL, day_count INTEGER NOT NULL,
+  minute INTEGER NOT NULL, minute_count INTEGER NOT NULL
+);
