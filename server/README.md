@@ -17,7 +17,7 @@ Only identity and daily results: `{memberId, day, logged, proteinHit}`, plus opt
 ## Access
 
 - Each device makes an ECDSA P-256 key pair (private key non-extractable, IndexedDB `chad-crew13`).
-- First claim of m1 becomes owner. Every other claim stays pending until the owner taps Approve.
+- On the hosted Worker, the first m1 device presents Arjun’s private owner invite. The Worker checks its SHA-256 digest before granting ownership. Other devices need the owner’s approval.
 - Display names never grant access. Access = approved device public key bound to a member id.
 - Every request is signed over method, path, timestamp, nonce and body hash. Server rejects bad signatures,
   timestamps more than 5 min off, and seen nonces. A device writes only its own member's rows (else 403).
@@ -38,10 +38,8 @@ Only identity and daily results: `{memberId, day, logged, proteinHit}`, plus opt
     node server/dev-server.cjs 8787 /path/store.json
     node scripts/v13-crew-check.cjs          # full check (core, API, 3 isolated WebKit iPhones)
 
-## Cloudflare (NOT deployed — needs Arjun's approval)
+## Hosted Crew
 
-1. `wrangler d1 create chad-crew` and `wrangler d1 execute chad-crew --file server/schema.sql`.
-2. `wrangler.toml`: `main = "server/worker.js"`, D1 binding `DB`, var `ALLOWED_ORIGIN` = the app origin.
-3. `wrangler deploy`, then set `window.CHAD_CREW_ENDPOINT` in index.html to the Worker URL.
+The frontend calls the Cloudflare Worker at https://chad-crew.rec-calories.workers.dev. The Worker uses an Oceania D1 database named chad-crew. The browser sends signed requests and the Worker permits the GitHub Pages origin.
 
-Until the endpoint is set, the Crew tab shows the local board and "Crew sync not switched on yet".
+For a new installation, bind the D1 database as DB and set ALLOWED_ORIGIN to the frontend origin. Set OWNER_INVITE_DIGEST to the hex SHA-256 digest of a privately generated, 32-byte random invite encoded as lowercase hex. Share the invite only with the owner through the owner enrollment flow. Initialize the database with server/schema.sql and deploy server/worker.js. Keep the plaintext invite, signed requests and device keys out of Git.

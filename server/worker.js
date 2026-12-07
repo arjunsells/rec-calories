@@ -1,4 +1,4 @@
-// CHAD v13 Crew — Cloudflare Worker + D1. WRITTEN, NOT DEPLOYED: deployment needs Arjun's approval.
+// CHAD v13 Crew — Cloudflare Worker + D1. Private signed leaderboard.
 // Bundle with crewcore13.js (wrangler resolves the import). Binding: env.DB (D1). Var: env.ALLOWED_ORIGIN (the app origin).
 import core from '../crewcore13.js';
 
