@@ -41,8 +41,11 @@
     let fi = -1;
     for (let i = 0; i < ph.length; i++) if (ph[i].from <= key) fi = i;
     let inForce = null, ii = -1;
-    if (fi >= 0 && (ph[fi].startedOn || (goals && same(ph[fi].targets, goals)))) { inForce = ph[fi]; ii = fi; }
-    else for (let i = fi - 1; i >= 0; i--) if (ph[i].startedOn) { inForce = ph[i]; ii = i; break; }
+    // A started phase stays in force only while its targets are the day's goals (or a confirmed edit of them waits):
+    // targets changed outside the plan (Settings, a quiz rerun) mean no phase is in force, so no phase is named.
+    const holds = p => !goals || same(p.targets, goals) || (!!p.startedOn && !!p.retarget);
+    if (fi >= 0 && (ph[fi].startedOn || (goals && same(ph[fi].targets, goals))) && holds(ph[fi])) { inForce = ph[fi]; ii = fi; }
+    else for (let i = fi - 1; i >= 0; i--) if (ph[i].startedOn) { if (holds(ph[i])) { inForce = ph[i]; ii = i; } break; }
     const base = { phases: ph, inForce, goals };
     if (inForce && key >= inForce.review) return { ...base, status: 'due', phase: inForce, index: ii, next: ph[ii + 1] || null, since: inForce.review };
     const si = ph.findIndex(p => p.from <= key && key <= p.review);
@@ -156,7 +159,11 @@
     const t = today(), show = key === t;
     let line = $('plan13-line');
     if (!line) { line = btn('p13-line'); line.id = 'plan13-line'; line.addEventListener('click', openFromLine); }
-    if (line.previousElementSibling !== week) week.after(line);
+    // The phase line and its review card stay on Today's first screen, never inside the closed "More" disclosure, so the
+    // boundary review is one tap (the brief). Without that disclosure they follow the week strip as before.
+    const more = $('daily-more');
+    if (more && more.parentNode === first && more.contains(week)) { if (first.firstElementChild !== line) first.prepend(line); }
+    else if (line.previousElementSibling !== week) week.after(line);
     let card = $('plan13-review');
     if (!card) { card = el('section', 'p13-review'); card.id = 'plan13-review'; card.setAttribute('aria-label', 'Phase plan'); }
     if (card.previousElementSibling !== line) line.after(card);

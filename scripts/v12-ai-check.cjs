@@ -6,11 +6,11 @@
 // plus the example Cloudflare Worker run under Node with a stubbed provider. Open Food Facts is stubbed. Synthetic tokens
 // and key only: no real AI request, no credential.
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), http = require('node:http'), { pathToFileURL } = require('node:url');
-const { serve, launch, watch, saved, IPHONE, NOON, root } = require('./harness.cjs');
+const { serve, launch, watch, saved, IPHONE, NOON, root, openMore } = require('./harness.cjs');
 const scan = require('../scan9.js');
 const TOKEN = 'synthetic-token-qa', APP = 'http://127.0.0.1:8096', PROXY = 'http://127.0.0.1:8095';
 const MEAL = { name: 'Synthetic burrito bowl', kcal: 640, protein: 42, carbs: 70, fat: 18, items: [{ name: 'Rice', portion: '200 g', kcal: 260, protein: 5, carbs: 57, fat: 1 }, { name: 'Chicken', portion: '150 g', kcal: 380, protein: 37, carbs: 13, fat: 17 }], confidence: 0.7 };
-const OFFLINE = 'Can’t reach your PC. Is Tailscale on and the PC awake?';
+const OFFLINE = 'Food estimate unavailable';                          // v13: plain words, no PC or Tailscale talk
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const until = async (test, what, ms = 30000) => { const end = Date.now() + ms; while (!test()) { if (Date.now() > end) throw Error('timed out waiting for ' + what); await wait(20); } };
@@ -118,16 +118,17 @@ function jpegSize(dataURL) {
     });
     // Open Food Facts (search from the card and the add-food sheet) answers nothing, inside the browser.
     await context.route('https://*.openfoodfacts.org/**', route => route.fulfill({ json: route.request().url().includes('/product/') ? { status: 0 } : { products: [] } }));
-    const page = await context.newPage(), errors = watch(page, text => /ERR_FAILED|ERR_CONNECTION|status of [45][0-9]{2}|CORS|Access-Control|net::/.test(text));        // the mocked failures log network lines
+    await openMore(context); const page = await context.newPage(), errors = watch(page, text => /ERR_FAILED|ERR_CONNECTION|status of [45][0-9]{2}|CORS|Access-Control|net::/.test(text));        // the mocked failures log network lines
     const openai = []; await context.route('https://api.openai.com/**', route => { openai.push({ auth: route.request().headers().authorization, body: route.request().postDataJSON() }); return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(MEAL) } }] }) }); });
     await page.clock.install({ time: new Date(NOON) });
     await page.goto(APP + '/');
     const tap = async locator => { await locator.scrollIntoViewIfNeeded(); await locator.tap(); };
     const again = () => wait(460);                                // past the touch shield after a sheet closes
-    // v12: the round + opens the full-screen camera; Describe it is on the same screen.
+    // v12: the round + opened the full-screen camera; v13 hides the +, and Coach's Ask AI makes the same
+    // CHADScan12.open('food') call. Describe it is on the same screen.
     const camera = async () => {
       await again(); if (!await page.locator('#today').isVisible()) await tap(page.locator('[data-view=today]'));
-      await tap(page.locator('#open-camera')); await page.waitForFunction(() => document.getElementById('camera12').open);
+      await page.evaluate(() => CHADScan12.open('food')); await page.waitForFunction(() => document.getElementById('camera12').open);
     };
     const shoot = async () => {
       await camera(); await page.waitForFunction(() => document.getElementById('camera12-video').videoWidth > 0);
@@ -361,9 +362,9 @@ function jpegSize(dataURL) {
     // 6. Every failure ends in the same friendly card: plain words, the photo or the words kept (and said so), Search food /
     //    Describe it / Retry / Discard; AI settings only where a fresh link helps, Retake photo only for a photo with no
     //    food in it. (v11 offered Try again only where it helps; the v12 card always offers Retry.)
-    const offline = kept => new RegExp(esc(OFFLINE) + '[\\s\\S]*' + kept + '\\. Retry when the PC is on\\.');
+    const offline = kept => new RegExp(esc(OFFLINE) + '[\\s\\S]*' + kept + '\\. Try again when you’re online\\.');   // v13 wording
     const failures = [['fail', new RegExp(esc(OFFLINE))], ['f502', new RegExp(esc(OFFLINE))], ['badjson', /That answer came back garbled/],
-      ['nocors', offline('Your words are kept here')], ['nocors', offline('Your photo is safe here'), true], ['limit', /The AI needs a breather/], ['large', /That photo is too big for the AI/, true],
+      ['nocors', offline('Your words are kept')], ['nocors', offline('Your photo is saved'), true], ['limit', /The AI needs a breather/], ['large', /That photo is too big for the AI/, true],
       ['empty', /No food spotted[\s\S]*Describe it again with more detail, or search for it\./], ['empty', /No food spotted[\s\S]*Retake the photo, or describe it instead\./, true]];
     for (const [which, title, photo] of failures) {
       mode = which; if (photo) await shoot(); else await describe('synthetic toast');
@@ -373,7 +374,7 @@ function jpegSize(dataURL) {
       for (const id of ['n12-search', 'n12-describe', 'n12-retry', 'n12-discard']) assert.equal(await page.locator('#' + id).isVisible(), true, which + ' ' + id);
       assert.equal(await page.locator('#n12-setup').count(), 0, which + ': no setup needed'); assert.equal(await page.locator('#n12-retake').count(), which === 'empty' && photo ? 1 : 0, which + ' retake');
       if (photo) assert.equal(await page.locator('#nutrition12 .ch-nut__photo img').isVisible(), true, which + ': the photo stays');
-      assert.match(await drafts.first().innerText(), ['nocors', 'fail', 'f502'].includes(which) ? /Can’t reach PC · tap to retry/ : / · tap$/, which + ' in Recently eaten');
+      assert.match(await drafts.first().innerText(), ['nocors', 'fail', 'f502'].includes(which) ? /Estimate unavailable · tap to retry/ : / · tap$/, which + ' in Recently eaten');
       if (which === 'empty' && photo) break;
       await tap(page.locator('#n12-discard')); await closed();
     }
@@ -393,7 +394,7 @@ function jpegSize(dataURL) {
     // holds a token); with the token right again, Retry finishes it.
     await page.evaluate(() => localStorage.setItem('chad.aiProxyToken', 'synthetic-wrong'));
     await describe('synthetic toast'); await trouble();
-    assert.match(await gentle(), /Can’t reach your PC[\s\S]*Advanced › paste setup link/); assert.equal(await page.locator('#n12-setup').isVisible(), true);
+    assert.match(await gentle(), /Food estimate unavailable[\s\S]*Advanced › paste setup link/); assert.equal(await page.locator('#n12-setup').isVisible(), true);
     const store = await page.evaluate(async () => { const db = await new Promise(r => { const q = indexedDB.open('chad-photos-v12'); q.onsuccess = () => r(q.result); }); const all = (name, how) => new Promise(r => { const q = db.transaction(name).objectStore(name)[how](); q.onsuccess = () => r(q.result); }); return { drafts: JSON.stringify(await all('drafts', 'getAll')), photos: (await all('photos', 'getAll')).map(p => Object.keys(p).sort().join()) }; });
     assert.match(store.drafts, /synthetic toast/); assert.doesNotMatch(store.drafts, /synthetic-wrong|synthetic-token|data:image/, 'drafts keep words, never a token or a photo');
     assert.ok(store.photos.length >= 1 && store.photos.every(k => k === 'image,thumbnail'), 'the photo store holds pictures only: ' + store.photos);
@@ -419,7 +420,7 @@ function jpegSize(dataURL) {
     await until(() => stalled.length > stalledBefore, 'the photo at the proxy');
     await again(); await tap(pending); await state('pending'); await tap(page.locator('#nutrition12-foot button')); await closed();
     assert.equal(await pending.count(), 1, 'closed, it carries on in Recently eaten'); assert.equal(await pending.locator('img').count(), 1, 'photo and all');
-    await again(); await tap(page.locator('#add-food')); await page.locator('#builder-sheet').waitFor({ state: 'visible' });
+    await again(); await tap(page.locator('#daily-add-food')); await page.locator('#builder-sheet').waitFor({ state: 'visible' });
     stalled.at(-1).writeHead(200, { 'Access-Control-Allow-Origin': APP, 'Content-Type': 'application/json' }); stalled.at(-1).end(JSON.stringify(MEAL));
     await page.locator('#undo-toast').filter({ hasText: 'Your food is ready' }).waitFor(); assert.equal(await page.locator('#nutrition12').evaluate(d => d.open), false, 'no card over the open sheet');
     assert.match(await page.locator('#recent12 .ch-food.is-draft.is-ready').innerText(), /Synthetic burrito bowl[\s\S]*Ready · tap to check and log/);
@@ -457,10 +458,10 @@ function jpegSize(dataURL) {
     //    within reach without scrolling.
     const small = await browser.newContext({ viewport: { width: 375, height: 667 }, ...IPHONE, reducedMotion: 'reduce' });
     await small.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });   // v13: past the first-run pick
-    const little = await small.newPage(), smallErrors = watch(little, text => /40[0-9]|net::/.test(text));
+    await openMore(small); const little = await small.newPage(), smallErrors = watch(little, text => /40[0-9]|net::/.test(text));
     const yoghurt = { code: '10000001', product_name: 'Synthetic yoghurt with a rather long name for a small phone', serving_size: '170 g', serving_quantity: 170, nutriments: { 'energy-kcal_100g': 70.6, proteins_100g: 5.9, carbohydrates_100g: 7.1, fat_100g: 1.8 } };
     await small.route('https://*.openfoodfacts.org/**', route => route.fulfill({ json: route.request().url().includes('/product/') ? { status: 1, product: yoghurt } : { products: [yoghurt] } }));
-    await little.goto(APP + '/'); await little.locator('#add-food').scrollIntoViewIfNeeded(); await little.locator('#add-food').tap(); await little.locator('#builder-barcode').tap();
+    await little.goto(APP + '/'); await little.locator('#daily-add-food').scrollIntoViewIfNeeded(); await little.locator('#daily-add-food').tap(); await little.locator('#builder-barcode').tap();
     await little.locator('#barcode').fill('10000001'); await little.locator('#barcode-form button').tap();
     await little.waitForFunction(() => { const d = document.getElementById('nutrition12'); return d.open && d.dataset.state === 'ready' && document.getElementById('n12-kcal'); });
     assert.deepEqual(await little.evaluate(() => ['kcal', 'protein', 'carbs', 'fat'].map(k => document.getElementById('n12-' + k).value)), ['120', '10', '12.1', '3.1'], 'one 170 g pot');
@@ -475,7 +476,7 @@ function jpegSize(dataURL) {
     await small.close();
 
     // 9. A new phone opens a setup link (v13): the first-run name pick covers the app, the link is still stored and wiped
-    //    from the address bar, and its "AI connected" toast waits behind the pick however long it takes, then Undo works.
+    //    from the address bar, and its "AI connected" toast waits behind the pick and the macro quiz however long they take, then Undo works.
     const fresh = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'reduce' });
     await fresh.route(url => url.href.startsWith(scan.DEFAULT_PROXY), route => {
       const req = route.request(), cors = { 'Access-Control-Allow-Origin': APP, 'Access-Control-Allow-Headers': 'Content-Type, X-Chad-Token', 'Access-Control-Allow-Methods': 'GET, POST' };
@@ -484,13 +485,16 @@ function jpegSize(dataURL) {
       if (req.url().endsWith('/health')) return json(200, { ok: true, busy: 0 });
       return json(req.headers()['x-chad-token'] === TOKEN ? 400 : 401, { error: 'send image and/or text' });
     });
-    const phone = await fresh.newPage(), freshErrors = watch(phone, text => /status of [45][0-9]{2}|net::/.test(text));
+    await openMore(fresh); const phone = await fresh.newPage(), freshErrors = watch(phone, text => /status of [45][0-9]{2}|net::/.test(text));
     const phoneKeys = () => phone.evaluate(() => [localStorage.getItem('chad.aiProxyUrl'), localStorage.getItem('chad.aiProxyToken')]);
     await phone.goto(APP + '/#k=' + TOKEN); await phone.locator('#onboard13').waitFor();
     assert.equal(await phone.evaluate(() => location.hash), '', 'the token leaves the address bar behind the pick');
     assert.deepEqual(await phoneKeys(), [scan.DEFAULT_PROXY, TOKEN], 'the link is stored behind the pick');
     await phone.waitForTimeout(7000);                                        // longer than the toast's 6 s
     await phone.locator('.ob13__pick[data-member="m2"]').tap(); await phone.locator('#onboard13').waitFor({ state: 'detached' });
+    await phone.locator('#quiz13').waitFor(); await phone.waitForTimeout(7000);   // v13b: the macro quiz follows the pick; the toast waits behind it too
+    assert.equal(await phone.locator('#undo-toast').isVisible(), false, 'no toast over the quiz');
+    await phone.locator('#quiz13 .q13__skip').tap(); await phone.locator('#quiz13').waitFor({ state: 'detached' });
     await phone.locator('#undo-toast').filter({ hasText: 'AI connected' }).waitFor({ state: 'visible' });
     await phone.locator('#undo-toast button').tap(); assert.deepEqual(await phoneKeys(), [null, null], 'Undo still disconnects after the pick');
     assert.deepEqual(freshErrors, []);

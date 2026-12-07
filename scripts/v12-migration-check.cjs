@@ -19,7 +19,7 @@
 //     appVersion 11 back); v12 opened after that keeps its first backup and still finds the photo.
 // Synthetic data only, in a disposable browser profile.
 const assert = require('node:assert/strict'), path = require('node:path'), { execFileSync } = require('node:child_process');
-const { serve, launch, watch, saved, root, MIME, IPHONE, V11 } = require('./harness.cjs');
+const { serve, launch, watch, saved, root, MIME, IPHONE, V11, openMore, READY } = require('./harness.cjs');
 const TODAY = '2026-11-24', ORIGIN = 'http://127.0.0.1:8106', TOKEN = 'synthetic-device-token';
 const OFF = { status: 1, product: { product_name: 'Synthetic barcode meal', serving_size: '100 g', nutriments: { 'energy-kcal_100g': 225, proteins_100g: 20, carbohydrates_100g: 25, fat_100g: 5 } } };
 const PLATE = { name: 'Synthetic chicken plate', grams: 300, kcal: 600, protein_g: 60, carbs_g: 45, fat_g: 20, confidence: 0.7, items: [{ name: 'Chicken', grams: 200, kcal: 400, protein_g: 55, carbs_g: 0, fat_g: 18 }, { name: 'Rice', grams: 100, kcal: 200, protein_g: 5, carbs_g: 45, fat_g: 2 }] };
@@ -71,6 +71,7 @@ function history(today) {
       draw(); setInterval(draw, 100);
       Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => c.captureStream(15) } });
     });
+    await openMore(context);                                                          // v13e+: Today's details sit under More
     const page = await context.newPage(), errors = watch(page);
     await page.clock.install({ time: new Date(TODAY + 'T12:00:00+09:30') });
     const tap = async locator => { await locator.scrollIntoViewIfNeeded(); await locator.tap(); };
@@ -134,9 +135,11 @@ function history(today) {
     assert.ok(v11Shown.records.length >= 20 && v11Shown.workouts.length >= 8);
 
     // 2. v12 opens the same storage.
-    phase = 'v12'; await page.goto(ORIGIN + '/'); await page.waitForFunction(() => window.CHADScan12 && document.getElementById('now')?.dataset.now);
+    phase = 'v12'; await page.goto(ORIGIN + '/'); await page.waitForFunction(() => window.CHADScan12 && window.CHADApp && document.getElementById('today13'));
     const v12Journal = await saved(page), v12Storage = await storageNow();
-    assert.deepEqual(v12Journal, { ...v11Journal, appVersion: 12 }, 'every v11 field, unchanged; only appVersion: 12');
+    // v13 adds only its phase plan made from the old automatic dates and the dated goals (same goals on every day).
+    assert.deepEqual(Object.fromEntries(Object.keys(v11Journal).map(k => [k, v12Journal[k]])), { ...v11Journal, appVersion: 12 }, 'every v11 field, unchanged; appVersion: 12');
+    assert.deepEqual(Object.keys(v12Journal).filter(k => !(k in v11Journal)).sort(), ['customGoals', 'goalLog13', 'phaseMode', 'plan13'], 'v13 only adds the phase plan and dated goals');
     assert.equal(v12Storage['rec-calories-v11-backup'], v11Raw, 'the v11 journal, byte for byte');
     for (const [k, v] of Object.entries(v11Storage)) if (k !== 'rec-calories-v1') assert.equal(v12Storage[k], v, k + ' untouched');
     // v13 also adds its local profile pick (chad.profile13): an existing journal is Arjunsells' phone (m1), set silently.
@@ -147,9 +150,8 @@ function history(today) {
     // What v12 shows from it.
     assert.equal(await page.locator('#home-streak').getAttribute('aria-label'), v11Shown.streak);
     assert.equal(await page.locator('html').getAttribute('data-theme'), 'dark');
-    // v11 put water first here (1.5 of 4.5 L); v12 never does (the water card), so the open Pull is the thing to do now.
-    assert.equal(await page.locator('#now').getAttribute('data-now'), 'session', 'noon, lunch and dinner in, the Pull left open: the session is the thing to do now');
-    assert.match(await page.locator('#now [data-gym-start]').innerText(), /Resume[\s\S]*2 of \d+ sets/);
+    // v13e+: Today has no "thing to do now" card (the food actions are on top); the open Pull waits on the Gym tab (below).
+    assert.equal(await page.locator('#now').isVisible(), false, 'no thing-to-do-now card on Today');
     assert.match(await page.locator('#water12-value').innerText(), /^1\.5\s*\/\s*4\.5 L$/, 'the v11 water, on the water card');
     assert.deepEqual(await page.locator('#recent12 [data-entry]').evaluateAll(n => n.map(b => b.dataset.entry)), v11Journal.entries.filter(e => e.day === TODAY).map(e => e.id).reverse(), 'the v11 food of the day in Recently eaten, newest first');
     await page.locator('[data-view=history]').tap();
@@ -167,10 +169,11 @@ function history(today) {
     await page.locator('[data-view=training]').tap(); assert.match(await page.locator('.is-today [data-gym-start]').innerText(), /Resume/);
     await tap(page.locator('.is-today [data-gym-start]')); assert.equal(await page.locator('#gym').isVisible(), true); assert.equal(await page.locator('#gym-dots .is-done').count(), 2, 'both sets');
     await tap(page.locator('[data-gym=close]'));
-    // The saved dinner is a favourite on dinner (Later today, the add-food sheet); the draft and the recent foods wait there.
-    await page.locator('[data-view=today]').tap(); await tap(page.locator('#later-toggle'));
-    assert.equal(await page.locator(`#later-more [data-later-slot=D] [data-my-meal="${v11Journal.myMeals[0].id}"]`).getAttribute('aria-pressed'), 'true', 'the saved dinner, logged today');
-    await again(page.locator('#later-more [data-later-slot=D] [data-custom=D]'));
+    // The saved dinner is a favourite in the add-food sheet (Add food on Today; v13e+ has no Later today row); the draft
+    // and the recent foods wait there.
+    await page.locator('[data-view=today]').tap();
+    assert.equal(v12Journal.myMeals[0].id, v11Journal.myMeals[0].id, 'the saved dinner is kept');
+    await again(page.locator('#daily-add-food'));
     assert.deepEqual(await page.locator('#builder-items [data-item]').evaluateAll(n => n.map(e => e.dataset.item)), ['eggs'], 'the draft');
     assert.equal(await page.locator(`#builder-chips [data-food="mine:${v11Journal.myMeals[0].id}"]`).count(), 1, 'the saved meal is a favourite here');
     const recent = await page.locator('#builder-recent [data-food]').evaluateAll(n => n.map(e => e.dataset.food));
@@ -180,13 +183,15 @@ function history(today) {
     // A change in v12 is an ordinary journal change.
     await again(page.locator('#water12'));
     const changed = await saved(page); assert.equal(changed.questsV5[TODAY].water, 2); assert.equal(changed.appVersion, 12);
-    assert.deepEqual({ ...changed, questsV5: { ...changed.questsV5, [TODAY]: { ...changed.questsV5[TODAY], water: 1.5 } } }, { ...v11Journal, appVersion: 12 }, 'only the water changed');
+    assert.deepEqual({ ...changed, questsV5: { ...changed.questsV5, [TODAY]: { ...changed.questsV5[TODAY], water: 1.5 } } }, v12Journal, 'only the water changed');
     assert.equal((await storageNow())['rec-calories-v11-backup'], v11Raw, 'the backup is never rewritten');
     // A photo logged in v12 (the synthetic proxy for this step only): the photo stays in IndexedDB, the journal gets its id.
     await page.evaluate(token => { localStorage.setItem('chad.aiProxyUrl', location.origin); localStorage.setItem('chad.aiProxyToken', token); }, TOKEN);
-    await again(page.locator('#open-camera'));
-    await page.waitForFunction(() => document.getElementById('camera12').open && document.getElementById('camera12-video').videoWidth > 0);
-    await tap(page.locator('#camera12-shutter'));
+    // v13g+: Take food photo on Today opens the phone's camera picker (the file chooser here) with a synthetic JPEG.
+    const jpeg = Buffer.from((await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d'); g.fillStyle = '#6b5a48'; g.fillRect(0, 0, 640, 480); g.fillStyle = '#f4f1ea'; g.beginPath(); g.arc(320, 240, 190, 0, 7); g.fill(); return c.toDataURL('image/jpeg', 0.8); })).split(',')[1], 'base64');
+    await page.waitForTimeout(450);
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tap(page.locator('#daily-food-photo'))]);
+    await chooser.setFiles({ name: 'synthetic-plate.jpg', mimeType: 'image/jpeg', buffer: jpeg });
     await page.waitForFunction(() => document.getElementById('nutrition12').open && document.getElementById('nutrition12').dataset.state === 'ready');
     await tap(page.locator('#nutrition12-save')); assert.equal(await page.locator('#nutrition12-save').getAttribute('aria-pressed'), 'true');   // bookmarked: a v12-only journal field
     await again(page.locator('#n12-done')); await page.waitForFunction(() => !document.getElementById('nutrition12').open);
@@ -216,7 +221,7 @@ function history(today) {
     assert.deepEqual(await progress(), v11Shown, 'the same streak, water streak, workouts and records');
 
     // 4. v12 once more: its first backup is kept (never overwritten), the journal is whole, the photo is still here.
-    phase = 'v12'; await page.goto(ORIGIN + '/'); await page.waitForFunction(() => window.CHADScan12 && document.getElementById('now')?.dataset.now);
+    phase = 'v12'; await page.goto(ORIGIN + '/'); await page.waitForFunction(() => window.CHADScan12 && window.CHADApp && document.getElementById('today13'));
     assert.deepEqual(await saved(page), { ...withPhoto, appVersion: 12 });
     assert.equal((await storageNow())['rec-calories-v11-backup'], v11Raw, 'the v11 backup is never overwritten');
     await page.waitForFunction(id => /^data:image\/jpeg/.test(document.querySelector(`#recent12 [data-entry="${id}"] img`)?.src || ''), photoEntry.id);

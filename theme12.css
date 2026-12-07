@@ -1995,8 +1995,8 @@ dialog.ch-cam::backdrop{ background:#000 }
 .ch-goto__hint.is-go{ color:var(--ch-gold-text) }
 .ch-goto__tick{ flex:0 0 44px; width:44px; height:44px; border:1.5px solid var(--ch-line); border-radius:50%; display:grid; place-items:center; color:transparent; transition:background .2s var(--ch-ease),color .2s var(--ch-ease) }
 .ch-goto__row.is-done .ch-goto__tick{ border-color:transparent; background:linear-gradient(160deg,var(--ch-done-1),var(--ch-done-2)); color:var(--ch-on-done) }
-.ch-goto__row.is-done .ch-goto__text{ opacity:.62 }
-.ch-goto__row.is-done .ch-goto__text b{ text-decoration:line-through; text-decoration-thickness:1px }
+/* Done: struck through and muted, never faded below 4.5:1 (design rule 6). */
+.ch-goto__row.is-done .ch-goto__text b{ color:var(--ch-muted); text-decoration:line-through; text-decoration-thickness:1px }
 .ch-goto__row.just-on .ch-goto__tick{ animation:ch-tick-in .55s var(--ch-spring) both }
 .ch-goto__row:focus-visible{ outline:2px solid var(--ch-blue); outline-offset:2px; border-radius:12px }
 .ch-goto__form{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:12px }

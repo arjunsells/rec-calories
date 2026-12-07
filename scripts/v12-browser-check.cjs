@@ -9,12 +9,13 @@
 // missed day with Undo; the time of day changing with the app open; older days intact; offline. Isolated disposable
 // contexts only. No user profile or fixture file is read.
 const assert = require('node:assert/strict');
-const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
+const { serve, launch, watch, saved, IPHONE, NOON, openMore } = require('./harness.cjs');
 
 (async () => {
   const server = await serve(8090), browser = await launch();
   try {
     const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, timezoneId: 'America/New_York', reducedMotion: 'reduce' });
+    await openMore(context);                                       // v13e+: Today's details sit under More
     const page = await context.newPage(), errors = watch(page, text => text.includes('net::ERR_FAILED')), key = '2026-11-24';
     process.on('exit', () => { if (process.exitCode && errors.length) console.error('Page errors seen before the failure: ' + errors.join(' | ')); });
     await page.clock.install({ time: new Date(NOON) }); await page.goto('http://127.0.0.1:8090/'); assert.deepEqual(errors, [], 'boot errors');
@@ -32,9 +33,15 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     const undo = () => tap(page.locator('#undo-toast button'));                                    // waits until the button is armed
     const day = async (k = key) => (await saved(page)).questsV5?.[k] || {};
     const at = async iso => { await page.clock.setFixedTime(new Date(iso)); await page.reload(); };
-    const now = () => page.locator('#now').evaluate(n => n.dataset.now === 'meal' ? 'meal:' + n.dataset.mealSlot : n.dataset.now);
     const seed = fn => page.evaluate(fn);
-    const fresh = () => seed(() => localStorage.setItem('rec-calories-v1', JSON.stringify({ schemaVersion: 5, journeyStartDate: '2026-10-08', target: 1900, proteinGoal: 220, carbsGoal: 150, fatGoal: 45, entries: [], questsV5: {} })));
+    // v13h ships no starter go-tos: a fresh journal here carries the member's own (synthetic) go-to list.
+    const GOTO = { items: [
+      { id: 'bc-lunch', name: "Nando's ½ PERi chicken", when: 'Lunch · 12–1 pm', meal: 'Lunch', kcal: 715, p: 108, c: 1.1, f: 30.8 },
+      { id: 'bc-dinner', name: 'Steak & mash + spuds', when: 'Dinner', meal: 'Dinner', kcal: 820, p: 68, c: 96.7, f: 17 },
+      { id: 'bc-snack', name: 'YoPRO × 2', when: 'Snack', meal: 'Snacks', kcal: 182.2, p: 30.4, c: 12.2, f: 1 },
+      { id: 'bc-pouch', name: 'YoPRO Perform pouch', meal: 'Snacks', kcal: 120, p: 20.1, c: 6.8, f: 1.2 },
+      { id: 'bc-noodle', name: 'Gochi noodle meal', meal: 'Snacks', kcal: 225, p: 31.8, c: 25.2, f: 2.6 }] };
+    const fresh = () => page.evaluate(g => localStorage.setItem('rec-calories-v1', JSON.stringify({ schemaVersion: 5, journeyStartDate: '2026-10-08', target: 1900, proteinGoal: 220, carbsGoal: 150, fatGoal: 45, goto12: g, entries: [], questsV5: {} })), GOTO);
     // The week strip: [day, weekday letter + date, in view, today, food logged] per button.
     const week = () => page.locator('#week button.ch-week__day').evaluateAll(n => n.map(b => [b.dataset.day, b.textContent, b.getAttribute('aria-current') || '', b.classList.contains('is-today'), b.classList.contains('is-logged')]));
     const inView = () => page.locator('#week [aria-current]').evaluateAll(n => n.map(b => b.dataset.day + ':' + b.getAttribute('aria-current')));
@@ -67,9 +74,12 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     // v13: the flame pill shows only when it says something Day N does not (no missed day here: 48 = Day 48, so hidden; its count stays readable).
     assert.equal(await page.locator('#home-streak').isVisible(), false, 'v13 hides a streak pill that repeats Day N'); assert.equal(await page.locator('#home-streak').getAttribute('aria-label'), '48 day streak');
     // Day 1 follows Settings; Settings is behind the gear, not a tab. The round + sits in the middle of the tab bar.
-    // v13: four tabs (Crew is new, Progress restored as the 4th); labels are upper-cased in CSS, so read the words themselves.
-    assert.deepEqual(await page.locator('.ch-tabbar .tab').evaluateAll(n => n.map(b => b.textContent.trim())), ['Today', 'Gym', 'Crew', 'Progress']);
-    assert.deepEqual(await page.locator('.ch-tabbar > button').evaluateAll(n => n.map(b => b.id || b.dataset.view)), ['today', 'open-camera', 'training', 'crew', 'history']);
+    // v13e: the dock is Today, Gym, Crew and Coach (the + camera hidden; Progress under More on Today); labels are
+    // upper-cased in CSS, so read the words themselves.
+    assert.deepEqual(await page.locator('.ch-tabbar .ch-tab').evaluateAll(n => n.map(b => b.textContent.trim())), ['Today', 'Gym', 'Crew', 'Coach']);
+    assert.deepEqual(await page.locator('.ch-tabbar > button').evaluateAll(n => n.map(b => b.id || b.dataset.view)), ['today', 'open-camera', 'training', 'crew', 'open-coach']);
+    assert.equal(await page.locator('#open-camera').isVisible(), false, 'the + camera is hidden');
+    assert.equal(await page.locator('#daily-more [data-view=history]').count(), 1, 'View progress, under More');
     await tap(page.locator('#open-settings')); assert.equal(await page.locator('#settings').isVisible(), true); assert.equal(await page.locator('.ch-tabbar.is-none').count(), 1, 'no tab lit in Settings');
     assert.equal(await page.locator('.ch-tabbar [aria-current]').count(), 0);
     await page.locator('#journey-start-date').fill('2026-10-09'); await tap(page.locator('#settings-form button'));
@@ -81,127 +91,85 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     await at('2026-11-24T14:30:00Z'); assert.equal(await page.locator('#journey-day').innerText(), 'Day 49'); assert.equal(await page.locator('#home-streak').getAttribute('aria-label'), '49 day streak');
     assert.deepEqual(await inView(), ['2026-11-25:date']); assert.equal(await page.locator('#week .is-today').getAttribute('data-day'), '2026-11-25');
 
-    // 2. ONE thing to do now. Morning: lunch is next. Water is never the thing to do now: it has its own card, all day.
+    // 2. v13e+: Today has no "thing to do now" card, no Later today and no Quick log: the food actions sit on top (Take food
+    //    photo, Upload photo, Add food) and the member's own go-tos log meals. The water card, the hero, the macro cards and
+    //    the go-tos sit under "More food and progress" (opened by this suite, as a member taps it).
     await fresh(); await at('2026-11-24T08:00:00+09:30');
-    assert.equal(await now(), 'meal:L', '8 am: lunch is next (v11 put water first)'); assert.match(await page.locator('#now').innerText(), /Now · 12–1 pm[\s\S]*Lunch/i);
+    assert.deepEqual(await page.locator('.daily-food-actions button').evaluateAll(n => n.map(b => b.id)), ['daily-food-photo', 'daily-upload-food', 'daily-add-food'], 'the food actions on top');
+    assert.equal(await page.locator('#now').isVisible(), false, 'no thing-to-do-now card'); assert.equal(await page.locator('#after-now').evaluate(n => n.children.length), 0, 'no Later today, no Quick log');
     assert.equal(await page.locator('#water-slot > button#water12.water-row.ch-watercard[data-water]').count(), 1, 'the water card, one button');
-    assert.equal(await page.locator('#today .water-row').count(), 1, 'one water control on Today: the card (none in the thing to do now)');
+    assert.equal(await page.locator('#today .water-row').count(), 1, 'one water control on Today: the card');
     assert.match(await page.locator('#water12').innerText(), /Water[\s\S]*0\s*\/ 4\.5 L[\s\S]*4\.5 L to go/); assert.equal(await page.locator('#water12').getAttribute('aria-label'), 'Add 500 mL water. 0 of 4.5 L, 4.5 L to go');
     await tap(page.locator('#water12')); assert.equal((await day()).water, .5, 'one tap, 500 mL'); assert.match(await page.locator('#undo-toast').innerText(), /500 mL water/); assert.equal(await text('water12-value'), '0.5 / 4.5 L');
-    assert.equal(await now(), 'meal:L', 'water does not change the thing to do now');
     await undo(); assert.equal((await day()).water, undefined, 'Undo: exactly as before (the day did not exist)'); assert.equal(await text('water12-value'), '0 / 4.5 L');
     await seed(() => { const s = JSON.parse(localStorage.getItem('rec-calories-v1')); s.questsV5 = { '2026-11-24': { water: 4.5 } }; localStorage.setItem('rec-calories-v1', JSON.stringify(s)); }); await page.reload();
-    assert.equal(await now(), 'meal:L', 'water done early: still lunch'); assert.equal(await page.locator('#water12.is-full').count(), 1); assert.match(await page.locator('#water12').innerText(), /4\.5\s*\/ 4\.5 L[\s\S]*Goal hit/);
-    // Noon: lunch, its three options (the two go-tos pinned first), no breakfast anywhere.
+    assert.equal(await page.locator('#water12.is-full').count(), 1); assert.match(await page.locator('#water12').innerText(), /4\.5\s*\/ 4\.5 L[\s\S]*Goal hit/);
+    // Noon: no breakfast anywhere (the member's go-to list names its own meals).
     await fresh(); await at('2026-11-24T12:00:00+09:30');
-    assert.equal(await now(), 'meal:L'); assert.doesNotMatch(await page.locator('#today').evaluate(e => { const c = e.cloneNode(true); c.querySelector('#goto12')?.remove(); return c.textContent; }), /breakfast|pre-gym/i);   // the plan has none; the v12i go-to list names its own pre-gym snack
-    assert.deepEqual(await page.locator('#now .ch-opt').evaluateAll(n => n.map(e => [e.querySelector('.meal-pick').dataset.tier, e.classList.contains('is-pinned')])), [['S', true], ['M', true], ['F', false]]);
-    assert.match(await page.locator('#now [data-tier=S]').innerText(), /Strict[\s\S]*Nando's ½ PERi chicken[\s\S]*715[\s\S]*kcal[\s\S]*108[\s\S]*g protein/i);
-    assert.match(await page.locator('#now [data-tier=M]').innerText(), /Gochi \+ 4 Nando's tenders[\s\S]*445[\s\S]*71/);
-    assert.equal(await page.locator('#now [data-best]').count(), 0, 'nothing logged yet: no best fit');
-    assert.equal(await page.locator('#now .ch-opt__how').count(), 0, 'fewer words: the how-to is in the long-press sheet');
+    assert.doesNotMatch(await page.locator('#today').evaluate(e => { const c = e.cloneNode(true); c.querySelector('#goto12')?.remove(); return c.textContent; }), /breakfast|pre-gym/i);
     // The hero: calories left, big, and protein, carbs and fat left in three cards; a tap shows what was eaten instead, in
     // place (no sheet), and a second tap goes back. (v12: replaces v11's line and its inline details, #left-more.)
     assert.deepEqual(await hero(), ['1,900', 'Calories left', 'Cut · 12d left', '220', 'Protein left', '150', 'Carbs left', '45', 'Fat left']);
     assert.equal(await page.locator('#left-more, #entries, #consumed, #target-label, #protein-total, #kcal-bar').count(), 0, 'the v11 line details are gone');
     // v13: the focal card (#today13) says protein left (big) and kcal left on top; the kcal hero and the three ring cards stay
-    // under it as slim rows (brief: preserve the rings), and the hero's tap still flips left and eaten.
+    // under More (brief: preserve the rings), and the hero's tap still flips left and eaten.
     assert.match(await page.locator('#today13 .t13__focus').innerText(), /Protein left[\s\S]*220\s*g[\s\S]*1,900[\s\S]*kcal left/i, 'the focal card carries protein left and kcal left');
-    for (const id of ['left-line', 'kcal-dial', 'phase-line', 'protein-card', 'carbs-card', 'fat-card']) assert.equal(await page.locator('#' + id).isVisible(), true, id + ' is shown under the focal card');
+    for (const id of ['left-line', 'kcal-dial', 'phase-line', 'protein-card', 'carbs-card', 'fat-card']) assert.equal(await page.locator('#' + id).isVisible(), true, id + ' is shown under More');
     assert.equal(await page.locator('#left-line').getAttribute('aria-pressed'), 'false');
     await tap(page.locator('#left-line')); assert.equal(await page.locator('#left-line').getAttribute('aria-pressed'), 'true'); assert.equal(await page.locator('dialog[open]').count(), 0, 'in place, not a modal');
     assert.deepEqual(await hero(), ['0', 'Calories eaten', 'of 1,900 kcal', '0', 'Protein eaten', '0', 'Carbs eaten', '0', 'Fat eaten']);
     await tap(page.locator('#left-line')); assert.equal(await page.locator('#left-line').getAttribute('aria-pressed'), 'false'); assert.equal(await text('remaining-label'), 'Calories left');
-    // One tap: the go-to lunch, exact macros. The hero and the cards move; then the session is the thing to do (early).
-    await tap(page.locator('#now [data-slot=L][data-tier=S]'));
-    let e = (await saved(page)).entries.find(x => x.day === key && x.planSlot === 'L'); assert.deepEqual([e.name, e.kcal, e.protein, e.carbs, e.fat], ["Nando's ½ PERi chicken", 715, 108, 1.1, 30.8]);
+    // One tap: the go-to lunch, exact macros. The hero, the cards and the focal card move; Undo, then Redo.
+    await tap(page.locator('#goto12-list [data-goto="bc-lunch"]'));
+    let e = (await saved(page)).entries.find(x => x.day === key && x.goto === 'bc-lunch'); assert.deepEqual([e.name, e.kcal, e.protein, e.carbs, e.fat], ["Nando's ½ PERi chicken", 715, 108, 1.1, 30.8]);
     assert.deepEqual(await hero(), ['1,185', 'Calories left', 'Cut · 12d left', '112', 'Protein left', '149', 'Carbs left', '14', 'Fat left']);
     assert.equal(await page.locator('#left-line').getAttribute('aria-label'), '1,185 kcal left of 1,900, 112 g protein left, 149 g carbs left, 14 g fat left. Show what was eaten');
-    assert.equal(await now(), 'session', 'lunch in: the session (water stays on its card)');
-    await undo(); assert.equal(await now(), 'meal:L'); assert.equal(await text('remaining'), '1,900'); await undo(); assert.equal(await now(), 'session', 'Redo');
+    await undo(); assert.equal(await text('remaining'), '1,900'); await undo(); assert.equal(await text('remaining'), '1,185', 'Redo');
     await again(page.locator('#left-line')); assert.deepEqual(await hero(), ['715', 'Calories eaten', 'of 1,900 kcal', '108', 'Protein eaten', '1', 'Carbs eaten', '31', 'Fat eaten']); await tap(page.locator('#left-line'));
     assert.match(await page.locator('#today13 .t13__focus').innerText(), /Protein left[\s\S]*112\s*g[\s\S]*1,185[\s\S]*kcal left/i, 'v13 focal card follows the log');
     // The day's food: Recently eaten, newest first (v12: replaces v11's food list in the details); a tap opens its card.
-    assert.match(await page.locator('#recent12').innerText(), /Nando's ½ PERi chicken[\s\S]*Lunch[\s\S]*715 kcal[\s\S]*108g[\s\S]*1\.1g[\s\S]*30\.8g/);
+    // v13: a logged row shows when it was logged (12:00 pm here) in place of the meal name.
+    assert.match(await page.locator('#recent12').innerText(), /Nando's ½ PERi chicken[\s\S]*12:00 pm[\s\S]*715 kcal[\s\S]*108g[\s\S]*1\.1g[\s\S]*30\.8g/);
     assert.equal(await page.locator('#week [data-day="2026-11-24"].is-logged').count(), 1, 'the strip marks today as logged');
-    await again(page.locator('#recent12 [data-entry="plan-2026-11-24-L"]')); await page.waitForFunction(() => document.getElementById('nutrition12').open && document.getElementById('nutrition12').dataset.state === 'ready');
+    e = (await saved(page)).entries.find(x => x.day === key && x.goto === 'bc-lunch');
+    await again(page.locator(`#recent12 [data-entry="${e.id}"]`)); await page.waitForFunction(() => document.getElementById('nutrition12').open && document.getElementById('nutrition12').dataset.state === 'ready');
     assert.equal(await text('nutrition12-title'), 'Edit food'); assert.equal(await page.locator('#n12-name').inputValue(), "Nando's ½ PERi chicken"); assert.equal(await page.locator('#n12-kcal').inputValue(), '715');
     await tap(page.locator('#nutrition12-close')); await page.waitForFunction(() => !document.getElementById('nutrition12').open);
-    // 4:30 pm: the session, one big Start; 7 pm: dinner, with the best fit after the ½ chicken.
-    await at('2026-11-24T16:30:00+09:30'); assert.equal(await now(), 'session');
-    assert.match(await page.locator('#now').innerText(), /Now · 4–6 pm[\s\S]*Pull[\s\S]*7 exercises · 60 min · then Incline walk[\s\S]*20[\s\S]*SETS[\s\S]*Start/i);
-    assert.ok((await page.locator('#now [data-gym-start]').boundingBox()).height >= 72);
-    await at('2026-11-24T19:00:00+09:30'); assert.equal(await now(), 'meal:D');
-    assert.equal(await page.locator('#now [data-best]').getAttribute('data-tier'), 'S', 'after the ½ chicken: the Strict dinner fits best'); assert.match(await page.locator('#now [data-best]').innerText(), /Best fit/i);
-    // Then: the snack while protein is 20 g+ short, the wrap-up, done. Water fills on its card meanwhile.
-    await again(page.locator('#now [data-slot=D][data-tier=M]')); assert.equal(await now(), 'meal:P', '108 + 68 g protein: 44 g short, the snack');
-    assert.equal(await page.locator('#now [data-best]').getAttribute('data-tier'), 'F', 'the tenders fit 44 g best');
-    await again(page.locator('#now [data-slot=P][data-tier=S]')); assert.equal(await now(), 'wrap', 'the snack in: the wrap-up (v11 put water first)');
+    // Dinner and the snack from the go-tos; water fills on its card meanwhile.
+    await again(page.locator('#goto12-list [data-goto="bc-dinner"]')); await again(page.locator('#goto12-list [data-goto="bc-snack"]'));
+    assert.deepEqual((await saved(page)).entries.filter(x => x.day === key).map(x => x.goto), ['bc-lunch', 'bc-dinner', 'bc-snack'], 'three go-tos, one tap each');
     for (let i = 0; i < 9; i++) await again(page.locator('#water12'));
     assert.equal((await day()).water, 4.5); assert.match(await page.locator('#undo-toast').innerText(), /Water goal hit/); assert.equal(await page.locator('#water12.is-full').count(), 1);
-    assert.equal(await now(), 'wrap', 'water never changes the thing to do now');
-    assert.deepEqual(await page.locator('#now [data-quest]').evaluateAll(n => n.map(b => b.dataset.quest)), ['steps', 'sleep', 'electrolyte'], 'three habits, one tap each');
-    for (const f of ['steps', 'sleep', 'electrolyte']) await again(page.locator(`#now [data-quest=${f}]`));
-    assert.equal(await now(), 'done'); assert.match(await page.locator('#now').innerText(), /All done[\s\S]*kcal[\s\S]*protein[\s\S]*4\.5 L/);
-    // Wednesday: Muay Thai at 6:30 in the gym window; Sunday: the walk; a deload week says so.
-    await fresh(); await at('2026-11-25T17:00:00+09:30'); assert.equal(await now(), 'session'); assert.match(await page.locator('#now').innerText(), /Tonight · 6:30 pm[\s\S]*Muay Thai/i);
-    await tap(page.locator('#now [data-quest=training]')); assert.equal((await day('2026-11-25')).training, true); assert.equal(await now(), 'meal:D', 'Muay Thai done: dinner is next (an unlogged lunch waits in Later today)');
-    await again(page.locator('#later-toggle')); assert.equal(await page.locator('#later-more [data-later-slot=L]').count(), 1); assert.match(await page.locator('#later-more [data-later-slot=L]').innerText(), /Lunch[\s\S]*12–1 pm/); await again(page.locator('#later-toggle'));
-    await undo();
-    await at('2026-11-29T17:00:00+09:30'); assert.equal(await now(), 'session'); assert.match(await page.locator('#now').innerText(), /Rest \+ walk[\s\S]*45–60 min walk/);
-    await tap(page.locator('#now [data-quest=cardio]')); assert.equal((await day('2026-11-29')).cardio, true);
-    await at('2026-12-29T16:30:00+09:30'); assert.match(await page.locator('#now').innerText(), /Deload week · half the sets/); assert.match(await page.locator('#now').innerText(), /13[\s\S]*SETS/i, 'half of each exercise’s sets, rounded up: 13 of Pull’s 20');
 
-    // 3. Today, top to bottom (v12 scrolls like a photo-first calorie app; v11's rule that everything but the line and the thing to do starts
-    // under the tab bar is gone): the week strip, the hero, the three macro cards, the water card, then the thing to do
-    // now; under it + Custom (and saved meals), Later today folded into one row, Quick log; then Recently eaten.
+    // 3. Today, top to bottom (v13e+): the food actions, the focal card, then under More the week strip, the hero, the
+    // three macro cards, the water card and the go-tos; then Recently eaten.
     await fresh(); await at('2026-11-24T12:00:00+09:30');
-    // v13: the focal card (#today13: protein left, kcal left, next go-to, Log meal) sits between the week strip and the hero.
-    const ids = ['week', 'today13', 'left-line', 'protein-card', 'carbs-card', 'fat-card', 'water12', 'now', 'after-now', 'recent12'];
-    const layout = await page.evaluate(ids => { scrollTo(0, 0); const all = [...document.querySelectorAll('#day-page *')]; return ids.map(id => { const n = document.getElementById(id), r = n.getBoundingClientRect(); return { id, at: all.indexOf(n), top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left) }; }); }, ids);   // a reload restores the scroll position
+    const ids = ['daily-food-photo', 'today13', 'week', 'left-line', 'protein-card', 'carbs-card', 'fat-card', 'water12', 'goto12', 'recent12'];
+    const layout = await page.evaluate(ids => { scrollTo(0, 0); const all = [...document.querySelectorAll('#day-page *')]; return ids.map(id => { const n = document.getElementById(id), r = n.getBoundingClientRect(); return { id, at: all.indexOf(n), top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left) }; }); }, ids);
     const box = Object.fromEntries(layout.map(b => [b.id, b]));
     assert.deepEqual(layout.slice().sort((a, b) => a.at - b.at).map(b => b.id), ids, 'document order ' + JSON.stringify(layout));
-    assert.equal(await page.locator('#day-page').evaluate(p => p.firstElementChild.id), 'week', 'the week strip comes first');
-    assert.ok(box.week.bottom <= box.today13.top && box.today13.bottom <= box['left-line'].top, 'the week strip, then the focal card ' + JSON.stringify(layout));
-    assert.ok(box.week.bottom <= box['left-line'].top && box['left-line'].bottom <= box['protein-card'].top, 'the week strip, then the hero ' + JSON.stringify(layout));
+    assert.equal(await page.locator('#day-page').evaluate(p => p.firstElementChild.className), 'daily-food-actions', 'the food actions come first');
+    assert.ok(box['daily-food-photo'].bottom <= box.today13.top && box.today13.bottom <= box.week.top && box.week.bottom <= box['left-line'].top && box['left-line'].bottom <= box['protein-card'].top, 'actions, focal card, week strip, hero ' + JSON.stringify(layout));
     assert.ok(box['protein-card'].top === box['carbs-card'].top && box['carbs-card'].top === box['fat-card'].top && box['protein-card'].left < box['carbs-card'].left && box['carbs-card'].left < box['fat-card'].left, 'three macro cards in one row: protein, carbs, fat ' + JSON.stringify(layout));
-    assert.ok(Math.max(box['protein-card'].bottom, box['carbs-card'].bottom, box['fat-card'].bottom) <= box.water12.top && box.water12.bottom <= box.now.top, 'the water card under the macro cards, then the thing to do now ' + JSON.stringify(layout));
-    assert.ok(box.now.bottom <= box['after-now'].top && box['after-now'].bottom <= box.recent12.top, 'then the other options, Later today and Quick log, then Recently eaten ' + JSON.stringify(layout));
-    assert.equal(await page.locator('#after-now [data-custom=L]').count(), 1); assert.match(await page.locator('#after-now [data-custom=L]').innerText(), /Custom lunch/);
-    assert.equal(await page.locator('#later-toggle').getAttribute('aria-expanded'), 'false'); assert.equal(await page.locator('#later-more').isVisible(), false);
-    assert.match(await page.locator('#later-toggle').innerText(), /Later today[\s\S]*Pull 4 pm · Dinner · Wrap-up/);
-    // Water: the card, one tap a bottle (again for another); Undo takes back one. (v11 also had a water chip in Later today.)
+    assert.ok(Math.max(box['protein-card'].bottom, box['carbs-card'].bottom, box['fat-card'].bottom) <= box.water12.top && box.water12.bottom <= box.goto12.top && box.goto12.bottom <= box.recent12.top, 'the water card under the macro cards, then the go-tos, then Recently eaten ' + JSON.stringify(layout));
+    assert.equal(await page.locator('#later-toggle, #later-more, #quick, [data-custom]').count(), 0, 'no Later today, Quick log or Custom meal buttons');
+    // Water: the card, one tap a bottle (again for another); Undo takes back one.
     await tap(page.locator('#water12')); await again(page.locator('#water12')); assert.equal((await day()).water, 1); assert.equal(await text('water12-value'), '1 / 4.5 L');
     await undo(); assert.equal((await day()).water, .5, 'Undo takes back one bottle'); assert.equal(await text('water12-value'), '0.5 / 4.5 L');
-    await again(page.locator('#later-toggle')); assert.equal(await page.locator('#later-more').isVisible(), true); assert.equal(await page.locator('dialog[open]').count(), 0);
-    assert.equal(await page.locator('#later .water-row').count(), 0, 'no water chip in Later today: the card above has it');
-    assert.match(await page.locator('#later-more').innerText(), /Pull[\s\S]*Start[\s\S]*Dinner[\s\S]*Roast chook & spuds[\s\S]*Snack[\s\S]*YoPRO × 2[\s\S]*Incline walk[\s\S]*10k steps[\s\S]*Sleep 7 h\+[\s\S]*Hydralyte/);
-    assert.equal(await page.locator('#later-more [data-later-slot=L]').count(), 0, 'lunch is on top, not repeated');
-    await tap(page.locator('#later-more [data-slot=D][data-tier=M]')); assert.equal((await day()).picks.D, 'M', 'dinner from Later: one tap');
-    assert.equal(await page.locator('#later-more [data-slot=D][data-tier=M]').getAttribute('aria-pressed'), 'true');
-    await again(page.locator('#later-more [data-slot=D][data-tier=M]')); assert.equal((await day()).picks?.D, undefined, 'tap the logged one again: removed');
-    await again(page.locator('#later-more [data-quest=steps]')); assert.equal((await day()).steps, true); await undo();
-    await again(page.locator('#later-toggle')); assert.equal(await page.locator('#later-more').isVisible(), false);
-    // Quick log: YoPRO pouch and Gochi noodle, one tap each; a second tap is a second one; + Food opens the add-food sheet.
-    assert.deepEqual(await page.locator('#quick [data-fav]').evaluateAll(n => n.map(b => b.dataset.fav)), ['yopro-pouch', 'gochi-noodle']);
-    await tap(page.locator('#quick [data-fav=yopro-pouch]'));
-    let pouches = (await saved(page)).entries.filter(x => x.fav === 'yopro-pouch'); assert.equal(pouches.length, 1); assert.deepEqual([pouches[0].name, pouches[0].kcal, pouches[0].protein, pouches[0].carbs, pouches[0].fat, pouches[0].day], ['YoPRO Perform pouch', 120, 20.1, 6.8, 1.2, key]);
-    assert.match(await page.locator('#undo-toast').innerText(), /YoPRO pouch · 120 kcal/); assert.match(await page.locator('#quick [data-fav=yopro-pouch]').innerText(), /×1/);
+    // Go-tos stand in for Quick log: YoPRO pouch and Gochi noodle, one tap each; tap again takes it off; Add food opens the add-food sheet.
+    await again(page.locator('#goto12-list [data-goto="bc-pouch"]'));
+    let pouches = (await saved(page)).entries.filter(x => x.goto === 'bc-pouch'); assert.equal(pouches.length, 1); assert.deepEqual([pouches[0].name, pouches[0].kcal, pouches[0].protein, pouches[0].carbs, pouches[0].fat, pouches[0].day], ['YoPRO Perform pouch', 120, 20.1, 6.8, 1.2, key]);
     assert.match(await page.locator('#recent12 .ch-food').first().innerText(), /YoPRO Perform pouch[\s\S]*120 kcal/, 'in Recently eaten at once');
-    await again(page.locator('#quick [data-fav=yopro-pouch]')); assert.equal((await saved(page)).entries.filter(x => x.fav === 'yopro-pouch').length, 2); assert.match(await page.locator('#quick [data-fav=yopro-pouch]').innerText(), /×2/);
-    await undo(); assert.equal((await saved(page)).entries.filter(x => x.fav === 'yopro-pouch').length, 1, 'Undo takes back one');
-    await again(page.locator('#quick [data-fav=gochi-noodle]')); e = (await saved(page)).entries.find(x => x.fav === 'gochi-noodle'); assert.deepEqual([e.name, e.kcal, e.protein, e.carbs, e.fat], ['Gochi noodle meal', 225, 31.8, 25.2, 2.6]);
+    await again(page.locator('#goto12-list [data-goto="bc-pouch"]')); assert.equal((await saved(page)).entries.filter(x => x.goto === 'bc-pouch').length, 0, 'a second tap takes it off');
+    await undo(); assert.equal((await saved(page)).entries.filter(x => x.goto === 'bc-pouch').length, 1, 'Undo puts it back');
+    await again(page.locator('#goto12-list [data-goto="bc-noodle"]')); e = (await saved(page)).entries.find(x => x.goto === 'bc-noodle'); assert.deepEqual([e.name, e.kcal, e.protein, e.carbs, e.fat], ['Gochi noodle meal', 225, 31.8, 25.2, 2.6]);
     assert.equal(await page.locator('#remaining').innerText(), String(1900 - 120 - 225).replace(/(\d)(\d{3})$/, '$1,$2'));
     assert.deepEqual(await recent(), ['Gochi noodle meal', 'YoPRO Perform pouch'], 'Recently eaten: newest first');
-    await again(page.locator('#add-food')); assert.equal(await page.locator('#builder-sheet').isVisible(), true); assert.equal(await page.locator('#builder-title').innerText(), 'Add food'); await page.keyboard.press('Escape');
-    // The round + in the tab bar opens the camera over Today (photos themselves: v12-scan-check).
-    await again(page.locator('#open-camera')); await page.waitForFunction(() => document.getElementById('camera12').open);
-    assert.equal(await text('camera12-title'), 'Scan food'); assert.equal(await page.locator('#camera12 [data-mode12=food]').getAttribute('aria-pressed'), 'true');
-    assert.equal(await page.locator('.ch-tabbar [data-view=today]').getAttribute('aria-current'), 'page', 'a sheet over Today, not a tab');
-    await tap(page.locator('#camera12-close')); await page.waitForFunction(() => !document.getElementById('camera12').open);
-    // A favourite logged on another day goes to that day.
-    await page.locator('body').focus(); await page.keyboard.press('ArrowLeft'); await again(page.locator('#quick [data-fav=yopro-pouch]'));
-    assert.equal((await saved(page)).entries.filter(x => x.fav === 'yopro-pouch' && x.day === '2026-11-23').length, 1); assert.match(await page.locator('#undo-toast').innerText(), /Yesterday/);
+    await again(page.locator('#daily-add-food')); assert.equal(await page.locator('#builder-sheet').isVisible(), true); assert.equal(await page.locator('#builder-title').innerText(), 'Add food'); await page.keyboard.press('Escape');
+    assert.equal(await page.locator('#open-camera').isVisible(), false, 'v13g: no round + in the dock; Take food photo opens the camera (v12-scan-check)');
+    // A go-to ticked on another day goes to that day.
+    await page.locator('body').focus(); await page.keyboard.press('ArrowLeft'); await again(page.locator('#goto12-list [data-goto="bc-pouch"]'));
+    assert.equal((await saved(page)).entries.filter(x => x.goto === 'bc-pouch' && x.day === '2026-11-23').length, 1);
     assert.deepEqual(await recent(), ['YoPRO Perform pouch'], 'that day’s Recently eaten');
     await tap(page.locator('#return-today'));
 
@@ -215,21 +183,19 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     await undo(); assert.equal(await page.locator('#home-streak').getAttribute('aria-label'), '48 day streak'); assert.equal((await day('2026-11-21')).missed, undefined);
     assert.equal(await page.locator('#home-streak').isVisible(), false, 'and hides again once it repeats Day 48');
 
-    // 5. The time of day changes with the app open: no reload needed (no water logged: it never decides the thing to do).
+    // 5. The day changes with the app open: at Darwin midnight Today moves to the new day without a reload (v13e+ has no
+    //    "thing to do now" to follow the time of day).
     const liveContext = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'reduce', serviceWorkers: 'block' });   // its own clock
     const live = await liveContext.newPage(), liveErrors = watch(live);
-    await live.clock.install({ time: new Date('2026-11-24T10:59:30+09:30') }); await live.goto('http://127.0.0.1:8090/'); await live.evaluate(() => localStorage.setItem('rec-calories-v1', JSON.stringify({ schemaVersion: 5, journeyStartDate: '2026-10-08', target: 1900, proteinGoal: 220, carbsGoal: 150, fatGoal: 45, entries: [], questsV5: {} }))); await live.reload();
-    const liveNow = () => live.locator('#now').evaluate(n => n.dataset.now === 'meal' ? 'meal:' + n.dataset.mealSlot : n.dataset.now);
-    assert.equal(await liveNow(), 'meal:L');
-    await live.clock.setSystemTime(new Date('2026-11-24T15:59:30+09:30')); await live.clock.runFor(61000); await live.waitForFunction(() => document.getElementById('now').dataset.now === 'session');
-    assert.equal(await liveNow(), 'session', '4:00 pm: the session, without a reload');
-    await live.clock.setSystemTime(new Date('2026-11-24T18:29:30+09:30')); await live.clock.runFor(61000); await live.waitForFunction(() => document.getElementById('now').dataset.now === 'meal');
-    assert.equal(await liveNow(), 'meal:D', '6:30 pm: dinner, without a reload'); assert.equal(await live.locator('#water12').count(), 1, 'the water card stays');
+    await live.clock.install({ time: new Date('2026-11-24T23:59:00+09:30') }); await live.goto('http://127.0.0.1:8090/'); await live.evaluate(() => localStorage.setItem('rec-calories-v1', JSON.stringify({ schemaVersion: 5, journeyStartDate: '2026-10-08', target: 1900, proteinGoal: 220, carbsGoal: 150, fatGoal: 45, entries: [], questsV5: {} }))); await live.reload();
+    assert.equal(await live.locator('#date-label').textContent(), 'Tue 24 Nov'); assert.equal(await live.locator('#journey-day').innerText(), 'Day 48');
+    await live.clock.runFor(121000); await live.waitForFunction(() => document.getElementById('date-label').textContent === 'Wed 25 Nov');
+    assert.equal(await live.locator('#journey-day').innerText(), 'Day 49', 'midnight: the new day, without a reload'); assert.equal(await live.locator('#water12').count(), 1, 'the water card stays');
     assert.deepEqual(liveErrors, []); await liveContext.close();
 
     // 6. Offline: the shell opens Today, and the data is all there.
     await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForFunction(() => navigator.serviceWorker.controller); await context.setOffline(true); await page.reload();
-    assert.equal(await page.locator('#journey-day').innerText(), 'Day 48'); assert.equal(await now(), 'meal:L'); assert.equal(await page.locator('#now .meal-pick').count(), 3, 'the shell works offline');
+    assert.equal(await page.locator('#journey-day').innerText(), 'Day 48'); assert.equal(await page.locator('#today13 .t13__next').isVisible(), true); assert.equal(await page.locator('#goto12-list [data-goto]').count(), 5, 'the shell works offline');
     assert.equal(await page.locator('#week .ch-week__day').count(), 7); assert.equal(await text('water12-value'), '0.5 / 4.5 L'); assert.deepEqual(await recent(), ['Gochi noodle meal', 'YoPRO Perform pouch']);
     assert.equal(await page.evaluate(() => localStorage.getItem('unrelated-fixture')), 'preserve'); await context.setOffline(false);
     assert.deepEqual(errors, []);

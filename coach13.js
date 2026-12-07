@@ -299,6 +299,8 @@
         if (!a.fn) return;
         const was = a.label, fn = a.fn;
         fn();
+        // A refused Undo/Redo (too late, or storage full) does not re-bind the toaster: say so, never claim it worked.
+        if (a.fn === fn) { say('Nothing changed: that can\'t be ' + (was === 'Undo' ? 'undone' : 'redone') + ' here now.'); return; }
         say((was === 'Undo' ? 'Undone. ' : 'Done again. ') + todayLine());
       });
       b.dataset.act = a.label.toLowerCase(); a.btn = b;
@@ -765,7 +767,7 @@
 
   /* ---------- 5) questions about your own data ---------- */
   function readIntent(t) {
-    if (!A().targetsReady() && /\b(targets?|goals?|left|remaining|what should i eat)\b/.test(t)) { say('Set your own macros on Today first.'); return true; }
+    if (!A().targetsReady() && /\b(targets?|goals?|left|remaining|what should i eat|phases?|cut|bulk|maintain)\b/.test(t)) { say('Set your own macros on Today first.'); return true; }
     if (/\bwhat (should|can|do) i (eat|have)\b|\beat next\b|\bnext meal\b|\bwhat(?:'s| is) next\b/.test(t)) return nextFood();
     if (/\bwhat (did )?i (eat|ate|have|had)\b|\bwhat i (ate|had)\b|\bwhat have i (eaten|had)\b/.test(t)) return ate(t);
     if (/\b(what(?:'s| is)?|anything)\b.*\bplanned\b|\bmy plan(s)? for\b|^\s*show (me )?my plan(s|ned)?\b/.test(t)) return plannedRead(t);
@@ -843,7 +845,7 @@
       const list = s.entries.filter(e => e.day === d);
       if (!list.length) continue;
       const tot = A().totals(list); logged++; kcal += tot.kcal;
-      if (tot.protein >= A().goals(d).proteinGoal - 0.5) hit++;
+      const pg = A().goals(d).proteinGoal; if (pg > 0 && tot.protein >= pg - 0.5) hit++;   // as Crew: 0 = no targets that day
     }
     const seven = window.CHADToday13?.stats ? window.CHADToday13.stats(s, k) : null;
     say('This week (from ' + dayName(mon) + '): logged ' + logged + ' of ' + days + ' day' + (days === 1 ? '' : 's') + ' · protein hit ' + hit + ' of ' + days + (logged ? ' · avg ' + whole(kcal / logged) + ' kcal on logged days' : '') + '.' + (seven ? ' Last 7 days: protein hit ' + seven.hits + '/7.' : '') + ' ' + todayLine());
@@ -886,8 +888,11 @@
   function phaseRead(t) {
     const s = st(), k = today(), cur = currentPhase(s, k), up = upcomingPhases(s, k), g = A().goals(k);
     let text;
-    if (cur) text = 'Phase: ' + phaseName(cur) + ' since ' + dayName(cur.from) + ', review ' + dayName(cur.review) + '.';
-    else { const p = Q().phase(s, k); text = 'Phase: ' + (s.phaseMode === 'custom' ? 'Custom goals' : p[1]) + '.'; }
+    // A pending phase has begun on the calendar but its targets are not applied yet (they wait for a tap on Today).
+    const P13 = window.CHADPlan13, pending = !!cur && P13?.current?.(s, k)?.status === 'pending';
+    if (cur && pending) text = 'Phase: ' + phaseName(cur) + ' from ' + dayName(cur.from) + ', targets not applied yet, review ' + dayName(cur.review) + '.';
+    else if (cur) text = 'Phase: ' + phaseName(cur) + ' since ' + dayName(cur.from) + ', review ' + dayName(cur.review) + '.';
+    else { const p = Q().phase(s, k); text = 'Phase: ' + (s.phaseMode === 'custom' ? (P13?.hint?.(s, k) || 'Custom goals') : p[1]) + '.'; }
     const want = /\bcut\b/.test(t) ? 'cut' : /\bbulk\b/.test(t) ? 'bulk' : null;
     if (want) { const n = up.find(p => p.kind === want); text += n ? ' Next ' + want + ': ' + phaseName(n) + ' from ' + dayName(n.from) + '.' : ' No ' + want + ' planned after this.'; }
     else if (up[0]) text += ' Next: ' + phaseName(up[0]) + ' from ' + dayName(up[0].from) + '.';

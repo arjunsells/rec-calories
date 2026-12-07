@@ -30,7 +30,7 @@
     const w = s.weights13?.[key];
     return {
       food: list.length > 0,
-      protein: list.length > 0 && t.protein >= goal.proteinGoal - 0.5,       // same threshold as Today and Crew
+      protein: list.length > 0 && goal.proteinGoal > 0 && t.protein >= goal.proteinGoal - 0.5,   // same rule as Today and Crew
       water: (Number(q.water) || 0) >= waterGoal,                            // same goal as the water card (quest12)
       weight: Number.isFinite(w) || Number.isFinite(q.weight),
       trained: trainedLogged(s, key) || !!flags.trained,

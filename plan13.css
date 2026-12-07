@@ -25,7 +25,7 @@
 .p13-link--head{ flex:none; padding:0 8px; font-size:14px; color:var(--ch-text) }
 @media (max-width:380px){ .p13-wd{ display:none } }
 
-.p13-btn{ min-height:44px; min-width:44px; padding:0 12px; border:0; border-radius:13px; background:var(--ch-fill); color:var(--ch-text); font:600 14px/18px var(--ch-font,"DM Sans",sans-serif); white-space:nowrap; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .12s ease }
+.p13-btn{ min-height:48px; min-width:48px; padding:0 12px; border:0; border-radius:13px; background:var(--ch-fill); color:var(--ch-text); font:600 14px/18px var(--ch-font,"DM Sans",sans-serif); white-space:nowrap; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .12s ease }
 .p13-btn--fill{ background:var(--ch-fill-2); box-shadow:inset 0 0 0 1.5px var(--ch-text) }
 .p13-btn--quiet{ background:transparent; box-shadow:inset 0 0 0 1px var(--ch-line) }
 .p13-btn:active,.p13-chip:active,.p13-kind:active,.p13-save:active{ transform:scale(.97) }
@@ -51,10 +51,10 @@
 .p13-target{ display:grid; gap:4px; min-width:0 }
 .p13-error{ font-size:14px; line-height:20px; font-weight:600; color:var(--ch-free-ink,var(--ch-text)) }
 .p13-error:empty{ display:none }
-.p13-link{ justify-self:start; min-height:44px; padding:0 4px; border:0; background:transparent; color:var(--ch-muted); font:600 15px var(--ch-font,"DM Sans",sans-serif); text-decoration:underline; text-underline-offset:3px; cursor:pointer }
+.p13-link{ justify-self:start; min-height:48px; padding:0 4px; border:0; background:transparent; color:var(--ch-muted); font:600 15px var(--ch-font,"DM Sans",sans-serif); text-decoration:underline; text-underline-offset:3px; cursor:pointer }
 .p13-foot{ flex:none; display:flex; gap:8px; padding-top:12px; border-top:1px solid var(--ch-line); margin-inline:-16px; padding-inline:16px; background:var(--ch-material-sheet) }
 .p13-foot .p13-btn{ min-height:48px; min-width:96px; font-size:15px }
-.p13-save{ flex:1; min-height:48px; border:0; border-radius:13px; background:#FCE424; color:#060606; box-shadow:var(--ch-accent-edge,none); font:700 16px/1 var(--ch-font,"DM Sans",sans-serif); cursor:pointer }
+.p13-save{ flex:1; min-height:48px; border:0; border-radius:13px; background:var(--ch-accent); color:var(--ch-on-accent); box-shadow:var(--ch-accent-edge,none); font:700 16px/1 var(--ch-font,"DM Sans",sans-serif); cursor:pointer }
 
 /* Settings group */
 .p13-list{ display:block }

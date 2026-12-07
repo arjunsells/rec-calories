@@ -17,15 +17,31 @@
   let journalFound = false, storageReadable = true, celebrationTimer, messageTimer, detailsOpen = false;
   let currentDay = dayKey(), observedToday = dayKey(), currentBlock, shownDay = null, turned = false;
   const selectedKey = () => CHADUX?.dateKey() || dayKey();
-  const targetsReady = (s = state) => !s.targetsPending13 && !(freshGuest() && !s.quiz13 && !s.goalLog13 && !s.customGoals);
+  // "No targets yet" is dated: a goalLog13 snapshot { pending13: true } covers the days a guest had no targets of their
+  // own. Those days keep proteinGoal 0 (no protein point) after targets arrive, so past Crew results never change.
+  const pendingAt = (s, key) => !!CHADQuest.settingsAt(s, key)?.pending13;
+  // Without a key: is the journal waiting for targets now. With a key: did that day have targets.
+  const targetsReady = (s = state, key) => (key === undefined ? !s.targetsPending13 : !pendingAt(s, key)) && !(freshGuest() && !s.quiz13 && !s.goalLog13 && !s.customGoals);
   function freshGuest() {
     const member = window.CHADProfile13?.get()?.memberId;
     return !!member && member !== 'm1';
   }
+  // v13h (published 7 Dec 2026) flagged waiting guests with no date; their wait counts from that release.
+  const PENDING_SINCE = '2026-12-07';
   function usePersonalDefaults() {
-    if (!freshGuest() || state.personalStart13) return;
-    const picked = state.quiz13 || (state.customGoals && (!state.plan13?.pinnedOn || state.goalLog13?.length > 2));
-    state = { ...state, personalStart13: true, targetsPending13: !picked };
+    if (!freshGuest()) return;
+    if (!state.personalStart13) {
+      // A guest who already logged food keeps the targets those days were scored with (past points stand).
+      const picked = state.quiz13 || state.entries.length > 0 || (state.customGoals && (!state.plan13?.pinnedOn || state.goalLog13?.length > 2));
+      state = { ...state, personalStart13: true, targetsPending13: !picked };
+    }
+    // Once, and safe to repeat: the wait gets its dated marker. Days before it keep their snapshot (or a baseline of the
+    // goals they had); from the marker on, days have no targets until the guest sets them.
+    if (state.targetsPending13 && !(Array.isArray(state.goalLog13) && state.goalLog13.some(g => g?.settings?.pending13))) {
+      const t = dayKey(), from = t < PENDING_SINCE ? t : PENDING_SINCE;
+      const log = Array.isArray(state.goalLog13) && state.goalLog13.length ? state.goalLog13 : [{ from: '2000-01-01', settings: snapGoals(state) }];
+      state = { ...state, goalLog13: [...log.filter(g => g && g.from < from), { from, settings: { pending13: true } }] };
+    }
   }
   // The meal a plain entry is filed under (there is no breakfast in the plan): lunch until the gym window, then dinner.
   const defaultMeal = () => { const block = CHADUX?.timeBlock() || 'midday', hour = CHADUX?.hourNow() ?? 12; return block === 'morning' || block === 'midday' ? 'Lunch' : hour < 21 ? 'Dinner' : 'Snacks'; };
@@ -115,8 +131,10 @@
     if (c.haptic !== false) M()?.haptic(kind === 'off' ? 'off' : 'on');
     c.onApply?.(); c.after?.();
     const done = () => toast(c.label + day, undo, { kind });
-    const undo = () => { if (!save(c.backward(state))) return; c.after?.(); M()?.haptic('off'); toast('Undone' + day, redo, { kind: 'off', action: 'Redo' }); };
-    const redo = () => { if (!save(c.forward(state))) return; c.after?.(); M()?.haptic(kind === 'off' ? 'off' : 'on'); done(); };
+    // c.stale(dir): true when this Undo/Redo would now overwrite a later change or another day's settings; it is refused.
+    const late = dir => { if (!c.stale?.(dir)) return false; message('That change can no longer be undone here. Change it in Settings instead.', true); return true; };
+    const undo = () => { if (late('undo') || !save(c.backward(state))) return; c.after?.(); M()?.haptic('off'); toast('Undone' + day, redo, { kind: 'off', action: 'Redo' }); };
+    const redo = () => { if (late('redo') || !save(c.forward(state))) return; c.after?.(); M()?.haptic(kind === 'off' ? 'off' : 'on'); done(); };
     done();
     return true;
   }
@@ -379,7 +397,7 @@
   document.querySelectorAll('.tab').forEach(b => b.onclick = () => showView(b.dataset.view));
   $('daily-food-photo').onclick = () => window.CHADScan12.takeFoodPhoto();
   $('daily-upload-food')?.addEventListener('click', () => window.CHADScan12.takeFoodPhoto(false));
-  $('daily-add-food').onclick = () => window.CHADBuilder.open();
+  $('daily-add-food').onclick = () => window.CHADBuilder.open(null); // other food, never the last meal slot's custom log
   $('open-settings').onclick = () => showView('settings');
   $('close-settings').onclick = () => showView('today');
   $('left-line').onclick = toggleDetails;
@@ -396,7 +414,7 @@
     const before = Object.fromEntries(Object.keys(fields).map(k => [k, state[k]]));
     if (Object.keys(fields).every(k => JSON.stringify(fields[k]) === JSON.stringify(before[k]))) return message('Settings saved.');
     datedGoals(fields, before);
-    change({ label: 'Settings saved', kind: 'save', forward: s => assign(s, fields), backward: s => assign(s, before), after: fillGoals });
+    change({ label: 'Settings saved', kind: 'save', stale: staleGuard(fields, before, true), forward: s => assign(s, fields), backward: s => assign(s, before), after: fillGoals });
   };
   // v13: goals change from today on. Past days keep the goals they had (goalLog13 snapshots), so past results (and the
   // Crew points worked out from them) stand. Shared by the Settings form and CHADApp.setGoals (quiz, phase plan).
@@ -404,13 +422,28 @@
   // its own snapshot, so a later Phase dates edit can never change the goals of past days.
   const GOAL_KEYS = ['phaseMode', 'target', 'proteinGoal', 'carbsGoal', 'fatGoal', 'customGoals', 'phaseMacros', 'phaseEnds'];
   const DEFAULT_ENDS = ['2026-12-06', '2026-12-13', '2027-05-02'];   // as quest12.js phases
+  function snapGoals(src) { return { ...Object.fromEntries(GOAL_KEYS.filter(k => src[k] !== undefined).map(k => [k, src[k]])), phaseEnds: src.phaseEnds || DEFAULT_ENDS }; }
   function datedGoals(fields, before) {
     if (!GOAL_KEYS.some(k => k in fields && JSON.stringify(fields[k]) !== JSON.stringify(before[k]))) return;
-    const snap = src => ({ ...Object.fromEntries(GOAL_KEYS.filter(k => src[k] !== undefined).map(k => [k, src[k]])), phaseEnds: src.phaseEnds || DEFAULT_ENDS });
-    const log = Array.isArray(state.goalLog13) && state.goalLog13.length ? state.goalLog13.slice() : [{ from: '2000-01-01', settings: snap(state) }];
+    const log = Array.isArray(state.goalLog13) && state.goalLog13.length ? state.goalLog13.slice() : [{ from: '2000-01-01', settings: snapGoals(state) }];
     const today = dayKey(), kept = log.filter(g => g.from !== today);
-    fields.goalLog13 = [...kept, { from: today, settings: snap({ ...state, ...fields }) }];
+    fields.goalLog13 = [...kept, { from: today, settings: snapGoals({ ...state, ...fields }) }];
     before.goalLog13 = state.goalLog13;
+  }
+  // An Undo/Redo of a settings change is only safe while nothing has changed since and it is still the same day: a late
+  // tap (e.g. an old Coach or toast button) must never rewrite yesterday's goals, their Crew points, or a later change.
+  function staleGuard(fields, before, sameDay) {
+    const madeOn = dayKey(), same = src => Object.keys(fields).every(k => JSON.stringify(state[k]) === JSON.stringify(src[k]));
+    return dir => (sameDay && dayKey() !== madeOn) || !same(dir === 'undo' ? fields : before);
+  }
+  // Snapshots written by v13 before 7 Dec 2026 (6594113) have no phaseEnds, so their 'auto' days read the live dates
+  // and a Phase dates edit would move them. Once, and only where it is missing: each gets the ends in force now (the
+  // ends those days were shown with). Snapshots that have it are left byte for byte.
+  function fixSnapshotEnds() {
+    const log = state.goalLog13;
+    if (!Array.isArray(log) || !log.some(g => g?.settings && typeof g.settings === 'object' && !g.settings.pending13 && !g.settings.phaseEnds)) return;
+    const ends = state.phaseEnds || DEFAULT_ENDS;
+    state = { ...state, goalLog13: log.map(g => g?.settings && typeof g.settings === 'object' && !g.settings.pending13 && !g.settings.phaseEnds ? { ...g, settings: { ...g.settings, phaseEnds: ends } } : g) };
   }
   // v13: set the daily targets [kcal, protein, carbs, fat] from today on, as Custom goals, with one Undo. `extra` holds
   // other journal fields saved in the same step (e.g. quiz13, plan13). Returns false (and says why) on bad numbers or
@@ -421,12 +454,12 @@
     const fields = { targetsPending13: false, phaseMode: 'custom', target: v[0], proteinGoal: v[1], carbsGoal: v[2], fatGoal: v[3], customGoals: v, ...(opts.extra || {}) };
     const before = Object.fromEntries(Object.keys(fields).map(k => [k, state[k]]));
     datedGoals(fields, before);
-    return change({ label: opts.label || 'Targets saved', kind: 'save', toaster: opts.toaster, forward: s => assign(s, fields), backward: s => assign(s, before), after: fillGoals }) !== false;
+    return change({ label: opts.label || 'Targets saved', kind: 'save', toaster: opts.toaster, stale: staleGuard(fields, before, true), forward: s => assign(s, fields), backward: s => assign(s, before), after: fillGoals }) !== false;
   }
   // v13: save other journal fields (no goal change) with one Undo, e.g. a phase plan or a daily check-in.
   function setFields(fields, opts = {}) {
     const before = Object.fromEntries(Object.keys(fields).map(k => [k, state[k]]));
-    return change({ label: opts.label || 'Saved', kind: opts.kind || 'save', toaster: opts.toaster, forward: s => assign(s, fields), backward: s => assign(s, before), after: opts.after }) !== false;   // false: not saved (storage full)
+    return change({ label: opts.label || 'Saved', kind: opts.kind || 'save', toaster: opts.toaster, stale: staleGuard(fields, before, false), forward: s => assign(s, fields), backward: s => assign(s, before), after: opts.after }) !== false;   // false: not saved (storage full)
   }
 
   /* ---- the editable card: one for AI answers, barcodes and typing it in ---- */
@@ -766,8 +799,9 @@
   }
   CHADUX?.setup({ stopScanner, render });
   // v13 bridge: the new modules (today13, gym13, crew13, mirror13) read the journal and make reversible changes here.
-  window.CHADApp = { state: () => state, change, setGoals, setFields, save, render, totals, newId, defaultMeal, selectedKey, dayKey, assign, restoreAt, patchDay, shape, whole, message, showView, goals: key => CHADQuest.goals(state, key), gotoItems: () => gotoItems(state), logEntries, storageReadable: () => storageReadable, targetsReady, personalFood };
+  window.CHADApp = { state: () => state, change, setGoals, setFields, save, render, totals, newId, defaultMeal, selectedKey, dayKey, assign, restoreAt, patchDay, shape, whole, message, showView, goals: key => { const g = CHADQuest.goals(state, key); return pendingAt(state, key) ? { ...g, proteinGoal: 0 } : g; }, gotoItems: () => gotoItems(state), logEntries, storageReadable: () => storageReadable, targetsReady, personalFood };
   read();
+  if (storageReadable) fixSnapshotEnds();
   usePersonalDefaults();
   document.addEventListener('chad:profile', () => {
     usePersonalDefaults();

@@ -35,12 +35,22 @@ const UNREADABLE = /could not be read/i;
     // points depend on it).
     const goals1 = await page.evaluate(days => days.map(d => [d, CHADApp.goals(d)]), DAYS);
     for (let i = 0; i < DAYS.length; i++) for (const k of ['target', 'proteinGoal', 'carbsGoal', 'fatGoal']) assert.equal(goals1[i][1][k], goals0[i][1][k], DAYS[i] + ' ' + k + ' same as v12i');
+    // Every dated goal snapshot carries its own phase ends, so a later Phase dates edit can never move a past day.
+    assert.ok(Array.isArray(j1.goalLog13) && j1.goalLog13.length && j1.goalLog13.every(g => g.settings?.pending13 || (Array.isArray(g.settings?.phaseEnds) && g.settings.phaseEnds.length === 3)), 'every goal snapshot has phaseEnds: ' + JSON.stringify(j1.goalLog13?.map(g => [g.from, g.settings?.phaseEnds])));
     const added = Object.keys(s1).filter(k => !(k in s0)), removed = Object.keys(s0).filter(k => !(k in s1));
     assert.deepEqual(removed, [], 'no storage key removed');
     // 3. v13 again: a repeat migration changes nothing.
     await page.reload(); await page.waitForFunction(() => window.CHADApp && document.getElementById('remaining')); await page.waitForTimeout(500);
     const s2 = await H.storage(page);
     assert.deepEqual(JSON.parse(s2['rec-calories-v1']), j1, 'second v13 open: identical journal');
+    assert.equal(s2['rec-calories-v1'], s1['rec-calories-v1'], 'second v13 open: byte-identical journal (the pin runs once, never on a timer)');
+    const goals2 = await page.evaluate(days => days.map(d => [d, CHADApp.goals(d)]), DAYS);
+    for (let i = 0; i < DAYS.length; i++) for (const k of ['target', 'proteinGoal', 'carbsGoal', 'fatGoal']) assert.equal(goals2[i][1][k], goals0[i][1][k], DAYS[i] + ' ' + k + ' still same as v12i after the repeat open');
+    // The hero shows the phase whose targets are in force (not 'Custom goals'), and the old date switch to Bulk on
+    // 14 Dec is gone: the Reset targets stay until a tap on Today (the brief: confirmation before new targets apply).
+    assert.match(await page.locator('#phase-line').textContent(), /^Reset · 6d left/, 'hero label = in-force phase');
+    const held = await page.evaluate(() => ['2026-12-14', '2026-12-20'].map(d => { const g = CHADApp.goals(d); return [g.target, g.proteinGoal, g.carbsGoal, g.fatGoal]; }));
+    assert.deepEqual(held, [[2700, 200, 320, 70], [2700, 200, 320, 70]], 'no silent switch to Bulk at the 14 Dec boundary');
     for (const k of added) assert.equal(s2[k], s1[k], k + ' (added by v13) not rewritten on the repeat open');
     await H.shot(page, 'migration-v13-today-dark');
     // 4. v12i reads what v13 wrote.
@@ -50,7 +60,7 @@ const UNREADABLE = /could not be read/i;
     const j3 = await H.journal(page);
     assert.deepEqual(j3.entries.map(e => e.id).sort(), j0.entries.map(e => e.id).sort(), 'v12i still sees every entry');
     assert.deepEqual(errors, [], 'no page errors');
-    console.log(`PASS v13 migration (${ctx.mode}): ${j0.entries.length} entries over ${Object.keys(H.dayTotals(j0)).length} days kept with identical totals; goto12/planned12/savedFoods12/questsV5 kept; per-day goals = v12i on ${DAYS.length} days; v11 backup + device keys untouched; v13 added keys [${added.join(', ')}]; repeat open identical; v12i reads v13 output.`);
+    console.log(`PASS v13 migration (${ctx.mode}): ${j0.entries.length} entries over ${Object.keys(H.dayTotals(j0)).length} days kept with identical totals; goto12/planned12/savedFoods12/questsV5 kept; per-day goals = v12i on ${DAYS.length} days; v11 backup + device keys untouched; v13 added keys [${added.join(', ')}]; every goal snapshot keeps its phase ends; repeat open byte-identical; hero shows the in-force phase; no silent Bulk switch on 14 Dec; v12i reads v13 output.`);
     await ctx.close();
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error('FAIL v13 migration:', e.message); process.exit(1); });

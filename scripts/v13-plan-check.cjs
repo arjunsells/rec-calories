@@ -37,7 +37,8 @@ async function open(browser, { time, seed, scheme = 'light', viewport }) {
   await page.goto(URL0);
   return { ctx, page, errors };
 }
-const ready = page => page.waitForSelector('#today13 .t13__log', { timeout: 10000 }).then(() => page.waitForTimeout(300));
+// Today is ready when its focal card has rendered (a fresh phone with targets set and no go-tos has no Log button: v13h)
+const ready = page => page.waitForSelector('#today13 .t13__next', { timeout: 10000 }).then(() => page.waitForTimeout(300));
 // Any first-run overlay from other v13 modules (the quiz) is skipped so Today is reachable.
 async function skipOverlays(page) {
   for (let i = 0; i < 6; i++) {
@@ -54,7 +55,7 @@ async function skipOverlays(page) {
 function synthetic({ goals, plan13, entries = true, start = '2026-10-01' }) {
   const e = [];
   if (entries) for (let i = 1; i <= 3; i++) { const day = shift('2026-12-07', -i); e.push({ id: 'syn-' + i, day, name: 'Test meal', kcal: 1500, protein: 150, carbs: 120, fat: 40, at: day + 'T03:00:00.000Z', meal: 'Lunch', source: 'manual' }); }
-  return { schemaVersion: 5, journeyStartDate: start, phaseMode: 'custom', target: goals[0], proteinGoal: goals[1], carbsGoal: goals[2], fatGoal: goals[3], customGoals: goals, goalLog13: [{ from: '2000-01-01', settings: { phaseMode: 'custom', target: goals[0], proteinGoal: goals[1], carbsGoal: goals[2], fatGoal: goals[3], customGoals: goals } }], entries: e, plan13 };
+  return { schemaVersion: 5, journeyStartDate: start, phaseMode: 'custom', target: goals[0], proteinGoal: goals[1], carbsGoal: goals[2], fatGoal: goals[3], customGoals: goals, goalLog13: [{ from: '2000-01-01', settings: { phaseMode: 'custom', target: goals[0], proteinGoal: goals[1], carbsGoal: goals[2], fatGoal: goals[3], customGoals: goals } }], entries: e, plan13, goto12: H.GOTO };   // v13: no built-in go-tos; seed the synthetic qa-* list so Today has its Log button
 }
 
 (async () => {
@@ -109,7 +110,7 @@ function synthetic({ goals, plan13, entries = true, start = '2026-10-01' }) {
     let lf = await lineFits(page);
     ok('390: plan line is 48px and not clipped', lf.h === 48 && !lf.clipped.length, JSON.stringify(lf));
     const yellowsToday = await page.evaluate(() => [...document.querySelectorAll('#today button')].filter(b => b.offsetParent && getComputedStyle(b).backgroundColor.replace(/\s/g, '') === 'rgb(252,228,36)').map(b => b.textContent));
-    ok('Today keeps one yellow (Log meal)', yellowsToday.length === 1 && /Log/.test(yellowsToday[0]), yellowsToday.join());
+    ok('Today keeps one yellow (Take food photo; Log meal is quiet, design rule 2)', yellowsToday.length === 1 && /Take food photo/.test(yellowsToday[0]), yellowsToday.join());
     await page.screenshot({ path: path.join(SHOTS, 'plan-today-confirm-light.png') });
     // Not now: hidden for today, also after a reload.
     await tap(page, '#plan13-review >> text=Not now');
@@ -327,7 +328,10 @@ function synthetic({ goals, plan13, entries = true, start = '2026-10-01' }) {
     ok('legacy: pin only adds (every saved journal field unchanged)', altered.length === 0, 'altered: ' + altered.join(', ') + ' · added: ' + Object.keys(raw).filter(k => !(k in legacyJ)).join(', '));
     ok('legacy: no toast for the silent pin', !(await page.evaluate(() => [...document.querySelectorAll('.ch-toast')].some(t => t.offsetParent && /Undo/.test(t.textContent)))));
     ok('legacy: line', /^RESET · day 1 of 7 · 6 days left · review Sun 13 Dec \| Next: Bulk from 14 Dec$/.test(await lineText(page) || ''), await lineText(page));
+    ok('legacy: hero shows the in-force phase (regression: not Custom goals)', /^Reset · 6d left/.test(await page.locator('#phase-line').textContent()), await page.locator('#phase-line').textContent());
+    const rawPinned = await page.evaluate(() => localStorage.getItem('rec-calories-v1'));
     for (let i = 0; i < 2; i++) { await page.reload(); await ready(page); }
+    ok('legacy: journal byte-identical after 2 reloads (pin writes once)', rawPinned === await page.evaluate(() => localStorage.getItem('rec-calories-v1')));
     const s2 = await page.evaluate(() => { const s = CHADApp.state(); return { mode: s.phaseMode, log: s.goalLog13, plan: s.plan13, entries: s.entries.length }; });
     ok('legacy: pin is idempotent across 2 reloads', eq(s1, s2));
     // A week later the targets stay Reset until Start Bulk is tapped.
@@ -335,6 +339,7 @@ function synthetic({ goals, plan13, entries = true, start = '2026-10-01' }) {
     const k4 = await page.evaluate(() => CHADApp.dayKey());
     c3 = await card(page);
     ok('legacy 14 Dec: targets stay Reset', k4 === '2026-12-14' && eq(await G(page), [2700, 200, 320, 70]), k4 + ' ' + JSON.stringify(await G(page)));
+    ok('legacy 14 Dec: hero says Reset · review due (no silent Bulk)', /^Reset · review due/.test(await page.locator('#phase-line').textContent()), await page.locator('#phase-line').textContent());
     ok('legacy 14 Dec: review card offers Start Bulk', c3?.kind === 'review' && /Start Bulk/.test(c3.text) && /Review due since Sun 13 Dec/.test(c3.text), c3?.text);
     await page.screenshot({ path: path.join(SHOTS, 'plan-legacy-1214-light.png') });
     await tap(page, '#plan13-review >> text=Start Bulk');
@@ -346,7 +351,56 @@ function synthetic({ goals, plan13, entries = true, start = '2026-10-01' }) {
     const pastAfter = await page.evaluate(ds => ds.map(d => { const g = CHADApp.goals(d); return [g.target, g.proteinGoal, g.carbsGoal, g.fatGoal]; }), pastDays);
     const flipped = pastDays.filter((d, i) => !eq(pastBefore[i], pastAfter[i]));
     ok('legacy: editing phaseEnds later leaves every past day goal as it was', flipped.length === 0 && pastDays.length > 50, pastDays.length + ' days, changed ' + flipped.slice(0, 3).join(','));
+    // Regression (round 2): Custom goals saved mid-phase are what is in force from today. The hero says Custom goals (never
+    // the phase's name over numbers that are not its own), the plan line shows the phase's targets as not applied, past
+    // days keep their goals, and Undo puts Bulk back in force.
+    await page.evaluate(() => CHADApp.setGoals([2100, 180, 200, 60], { label: 'Goals saved' })); await page.waitForTimeout(300);
+    ok('custom goals mid-phase: in force from today only', eq(await G(page), [2100, 180, 200, 60]) && eq(await G(page, '2026-12-13'), [2700, 200, 320, 70]), JSON.stringify([await G(page), await G(page, '2026-12-13')]));
+    ok('custom goals mid-phase: hero says Custom goals', /^Custom goals/.test(await page.locator('#phase-line').textContent()), await page.locator('#phase-line').textContent());
+    ok('custom goals mid-phase: plan line says the phase targets are not applied', /targets not applied/.test(await lineText(page) || ''), await lineText(page));
+    await undo(page);
+    ok('custom goals mid-phase: Undo puts Bulk back in force', eq(await G(page), [3000, 200, 370, 80]) && /^Bulk/.test(await page.locator('#phase-line').textContent()), JSON.stringify(await G(page)) + ' ' + await page.locator('#phase-line').textContent());
     ok('no page errors (legacy)', errors.length === 0, errors.slice(0, 3).join(' / '));
+    await ctx.close();
+
+    /* 4b) Regression (round 2): a guest (Friend slot, m4) whose targets are not set yet. Their pending days count protein against no goal
+       (Crew points 0, never a borrowed goal); setting targets later applies from that day only, so the pending days
+       (and their Crew points) never change; repeat opens are byte-identical. */
+    // A guest on the shipped defaults who never picked targets or logged food (synthetic numbers).
+    const guest = { 'rec-calories-v1': JSON.stringify({ schemaVersion: 5, journeyStartDate: '2026-11-20', target: 2100, proteinGoal: 150, carbsGoal: 220, fatGoal: 60, entries: [], questsV5: {} }), 'chad.profile13': JSON.stringify({ memberId: 'm4', at: '2026-12-01T00:00:00.000Z' }) };
+    ({ ctx, page, errors } = await open(browser, { time: T + 'T12:00:00+09:30', seed: guest }));
+    await page.waitForFunction(() => window.CHADApp && document.getElementById('today13')); await page.waitForTimeout(300);
+    const gp = await page.evaluate(([k, y]) => ({ ready: CHADApp.targetsReady?.(CHADApp.state()), ready0: CHADApp.targetsReady?.(CHADApp.state(), k), protein: CHADApp.goals(k).proteinGoal, before: CHADApp.goals(y).proteinGoal, unreadable: /could not be read/.test(document.body.textContent) }), [T, shift(T, -1)]);
+    ok('guest pending: targets not ready, today counts against no protein goal; the day before keeps its goal', gp.ready === false && gp.ready0 === false && gp.protein === 0 && gp.before > 0 && !gp.unreadable, JSON.stringify(gp));
+    const gRaw = await page.evaluate(() => localStorage.getItem('rec-calories-v1'));
+    await page.reload(); await page.waitForFunction(() => window.CHADApp); await page.waitForTimeout(300);
+    ok('guest pending: second open byte-identical', gRaw === await page.evaluate(() => localStorage.getItem('rec-calories-v1')));
+    await page.clock.fastForward(2 * 24 * 3600 * 1000); await page.reload(); await page.waitForFunction(() => window.CHADApp); await page.waitForTimeout(300);
+    const T2 = await page.evaluate(() => CHADApp.dayKey());
+    await page.evaluate(() => CHADApp.setGoals([2000, 180, 200, 60], { label: 'Targets saved' })); await page.waitForTimeout(300);
+    const after = await page.evaluate(ks => ks.map(k => CHADApp.goals(k).proteinGoal), [shift(T, -1), T, shift(T, 1), T2]);
+    ok('guest sets targets: from that day only; pending days keep no goal, earlier days keep theirs (Crew points unchanged)', T2 === shift(T, 2) && eq(after, [gp.before, 0, 0, 180]), T2 + ' ' + JSON.stringify(after));
+    ok('guest sets targets: now ready', await page.evaluate(() => CHADApp.targetsReady?.(CHADApp.state()) !== false));
+    // Regression (round 2 review): a day from before the guest set targets never shows 'Protein hit' or the old schedule's numbers.
+    await page.evaluate(k => CHADUX.goTo(k), T); await page.waitForTimeout(250);
+    const pend = await page.evaluate(() => ({ card: document.getElementById('today13')?.textContent || '', needs: document.getElementById('first').classList.contains('needs-targets'), hero: getComputedStyle(document.getElementById('left-line')).display }));
+    ok('guest pending day: Today says no targets that day, no Protein hit, hero and rings hidden', /No targets that day/.test(pend.card) && !/Protein hit|2,700/.test(pend.card) && pend.needs && pend.hero === 'none', JSON.stringify(pend));
+    await page.evaluate(k => CHADUX.goTo(k), T2); await page.waitForTimeout(250);
+    ok('guest pending day: back on the set day, the focal card shows the new targets', !/No targets that day/.test(await page.locator('#today13').textContent()) && !(await page.evaluate(() => document.getElementById('first').classList.contains('needs-targets'))));
+    const gRaw2 = await page.evaluate(() => localStorage.getItem('rec-calories-v1'));
+    await page.reload(); await page.waitForFunction(() => window.CHADApp); await page.waitForTimeout(300);
+    ok('guest sets targets: repeat open byte-identical, past days unchanged', gRaw2 === await page.evaluate(() => localStorage.getItem('rec-calories-v1')) && eq(await page.evaluate(([a, b]) => [a, b].map(k => CHADApp.goals(k).proteinGoal), [T, T2]), [0, 180]));
+    // Regression (round 2 review): a late Undo of a target change (old Coach or toast button) is refused the next day and
+    // after a later change, so yesterday's goals, their Crew points and the later change all stand (synthetic numbers).
+    const late = await page.evaluate(() => { let u1 = null, u2 = null; CHADApp.setGoals([2100, 190, 210, 60], { toaster: (l, fn) => { u1 = u1 || fn; } }); CHADApp.setGoals([2200, 195, 220, 62], { toaster: (l, fn) => { u2 = u2 || fn; } }); window.__u1 = u1; window.__u2 = u2; return [typeof u1, typeof u2]; });
+    const lateRaw = await page.evaluate(() => localStorage.getItem('rec-calories-v1'));
+    await page.evaluate(() => window.__u1()); await page.waitForTimeout(150);
+    ok('late Undo: an older target change cannot be undone after a later one', late[0] === 'function' && lateRaw === await page.evaluate(() => localStorage.getItem('rec-calories-v1')) && /no longer be undone/.test(await page.evaluate(() => document.body.textContent)), JSON.stringify(late));
+    await page.clock.fastForward(24 * 3600 * 1000); await page.waitForTimeout(100);
+    const T3 = await page.evaluate(() => CHADApp.dayKey());
+    await page.evaluate(() => window.__u2()); await page.waitForTimeout(150);
+    ok('late Undo: the next day, yesterday\'s target change cannot be undone (its goals and Crew points stand)', T3 === shift(T2, 1) && lateRaw === await page.evaluate(() => localStorage.getItem('rec-calories-v1')) && await page.evaluate(k => CHADApp.goals(k).proteinGoal, T2) === 195, T3);
+    ok('no page errors (guest pending)', errors.length === 0, errors.slice(0, 3).join(' / '));
     await ctx.close();
 
     /* 5) 360x780 light and dark: no sideways scroll on Today, Settings and the editor. */

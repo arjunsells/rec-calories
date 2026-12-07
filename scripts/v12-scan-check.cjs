@@ -7,9 +7,9 @@
 //   Retry, Search/Describe from the error, a reload mid-scan (the photo survives), Discard + Undo; the file-input
 //   fallback without a live camera (shutter = system camera, Gallery = library), the 3-tap photo log, no h-scroll.
 const assert = require('node:assert/strict');
-const { serve, launch, watch, saved, IPHONE } = require('./harness.cjs');
+const { serve, launch, watch, saved, IPHONE, openMore } = require('./harness.cjs');
 const PORT = 8107, ORIGIN = 'http://127.0.0.1:' + PORT, TOKEN = 'synthetic-device-token';
-const OFFLINE = 'Can’t reach your PC. Is Tailscale on and the PC awake?';
+const OFFLINE = 'Food estimate unavailable';                          // v13: plain words, no PC or Tailscale talk
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const again = () => wait(460);                                  // past the 400 ms slip guard and the touch shield
 
@@ -57,7 +57,7 @@ const WORDS = { name: 'Described chicken salad', kcal: 380, protein_g: 42, carbs
       if (detector) window.BarcodeDetector = class { constructor(o) { window.__formats = o.formats; } async detect() { return window.__barcode ? [{ rawValue: window.__barcode }] : []; } };
     }, { raw: JSON.stringify(journal), origin: ORIGIN, token: token ? TOKEN : '', camera, detector });
     await context.clock.install({ time: new Date('2026-11-24T12:20:00+09:30') });
-    const page = await context.newPage(), errors = watch(page, t => /Failed to load resource|ERR_INTERNET_DISCONNECTED|net::ERR/.test(t));
+    await openMore(context); const page = await context.newPage(), errors = watch(page, t => /Failed to load resource|ERR_INTERNET_DISCONNECTED|net::ERR/.test(t));
     await page.goto(ORIGIN + '/'); await page.waitForFunction(() => window.CHADScan12 && document.getElementById('nutrition12'));
     return { context, page, errors };
   }
@@ -134,9 +134,9 @@ const WORDS = { name: 'Described chicken salad', kcal: 380, protein_g: 42, carbs
       assert.doesNotMatch(await page.locator('body').innerText(), /pair/i);
       await context.close();
     }
-    /* ---- 1. the camera, a photo, the Analysing card, the nutrition card ---- */
+    /* ---- 1. the camera, a photo, the Analysing card, the nutrition card (v13 hides the dock's +; Coach's Ask AI makes this same CHADScan12.open('food') call) ---- */
     let { context, page, errors } = await open();
-    await page.locator('#open-camera').click();
+    await page.evaluate(() => CHADScan12.open('food'));
     await page.waitForFunction(() => document.getElementById('camera12').open && document.getElementById('camera12-video').videoWidth > 0);
     assert.equal(await page.locator('#camera12 .ch-cam__corners i').count(), 4, 'framing corners');
     assert.deepEqual(await page.locator('[data-mode12]').allInnerTexts(), ['Scan food', 'Barcode', 'Food label', 'Gallery']);
@@ -214,23 +214,23 @@ const WORDS = { name: 'Described chicken salad', kcal: 380, protein_g: 42, carbs
     await again(); await page.locator('#undo-toast button').click(); assert.equal((await saved(page)).entries.some(e => e.id === entry.id), true);
 
     /* ---- 2. Food label, Describe it, Search food, Saved ---- */
-    await again(); await page.locator('#open-camera').click(); await page.locator('[data-mode12="label"]').click();
+    await again(); await page.evaluate(() => CHADScan12.open('food')); await page.locator('[data-mode12="label"]').click();
     assert.equal(await page.locator('#camera12-title').textContent(), 'Scan food label');
     await page.waitForFunction(() => document.getElementById('camera12-video').videoWidth > 0);
     await page.locator('#camera12-shutter').click(); await cardOpen(page);
     assert.match(calls.at(-1).body.text, /nutrition label/i, 'the label instruction goes in the text field'); assert(calls.at(-1).body.image);
     assert.equal(await page.locator('#n12-name').inputValue(), 'Synthetic protein bar');
     await page.locator('#n12-done').click(); await closed(page); assert.equal((await saved(page)).entries.at(-1).source, 'label');
-    await again(); await page.locator('#open-camera').click(); await page.getByRole('button', { name: 'Describe it', exact: true }).click();
+    await again(); await page.evaluate(() => CHADScan12.open('food')); await page.getByRole('button', { name: 'Describe it', exact: true }).click();
     await page.locator('#describe12').fill('Chicken salad with avocado'); await page.locator('#describe12-go').click(); await cardOpen(page);
     assert.equal(calls.at(-1).body.image, null, 'words only'); assert.equal(calls.at(-1).body.text, 'Chicken salad with avocado');
     await page.locator('#n12-done').click(); await closed(page); assert.equal((await saved(page)).entries.at(-1).source, 'text');
-    await again(); await page.locator('#open-camera').click(); await page.getByRole('button', { name: 'Search food', exact: true }).click();
+    await again(); await page.evaluate(() => CHADScan12.open('food')); await page.getByRole('button', { name: 'Search food', exact: true }).click();
     await page.waitForFunction(() => document.getElementById('builder-sheet').open && !document.getElementById('camera12').open);
     await page.evaluate(() => CHADUX.closeSheets());
-    await again(); await page.locator('#open-camera').click(); await page.getByRole('button', { name: 'Saved', exact: true }).click();
+    await again(); await page.evaluate(() => CHADScan12.open('food')); await page.getByRole('button', { name: 'Saved', exact: true }).click();
     await page.waitForFunction(() => document.getElementById('detail-sheet').open);
-    assert.match(await page.locator('#detail-content').textContent(), /My chicken plate.*YoPRO Perform pouch.*Gochi noodle meal/s, 'bookmarks, then the built-in favourites');
+    assert.match(await page.locator('#detail-content').textContent(), /My chicken plate/, 'the bookmark'); assert.equal(await page.locator('#detail-content .ch-saved__row').count(), 1, 'v13h ships no built-in favourites: bookmarks only');
     await page.getByRole('button', { name: /^My chicken plate/ }).click(); await cardOpen(page);
     assert.equal(await value(page, 'n12-kcal'), '1000'); await page.locator('#n12-done').click(); await closed(page);
     assert.equal((await saved(page)).entries.at(-1).name, 'My chicken plate');
@@ -238,7 +238,7 @@ const WORDS = { name: 'Described chicken salad', kcal: 380, protein_g: 42, carbs
     /* ---- 3. barcodes: the camera's detector with Open Food Facts (stub), and typed digits ---- */
     await context.close();
     ({ context, page, errors: errors } = await open({ detector: true }));
-    await page.locator('#open-camera').click(); await page.locator('[data-mode12="barcode"]').click();
+    await page.evaluate(() => CHADScan12.open('food')); await page.locator('[data-mode12="barcode"]').click();
     await page.waitForFunction(() => document.getElementById('camera12-video').videoWidth > 0);
     assert.equal(await page.locator('#camera12-shutter').getAttribute('aria-label'), 'Type the barcode digits');
     await page.evaluate(() => { window.__barcode = '9300000000017'; });
@@ -246,13 +246,13 @@ const WORDS = { name: 'Described chicken salad', kcal: 380, protein_g: 42, carbs
     assert(await page.evaluate(() => window.__formats.includes('ean_13')));
     await page.locator('#n12-done').click(); await closed(page); assert.equal((await saved(page)).entries.at(-1).source, 'barcode');
     await page.evaluate(() => { window.__barcode = ''; });                         // the stub detector sees nothing now (the typed path next)
-    await again(); await page.locator('#open-camera').click(); await page.locator('[data-mode12="barcode"]').click(); await page.locator('#camera12-shutter').click();
+    await again(); await page.evaluate(() => CHADScan12.open('food')); await page.locator('[data-mode12="barcode"]').click(); await page.locator('#camera12-shutter').click();
     await page.waitForFunction(() => document.getElementById('scan-sheet').open);
     await page.locator('#barcode').fill('9300000000024'); await page.locator('#barcode-form button').click(); await cardOpen(page);
     assert.equal(await page.locator('#n12-name').inputValue(), 'Synthetic barcode meal'); await page.locator('#nutrition12-close').click(); await closed(page);
 
     /* ---- 4. when the AI can't answer: offline, 401, timeout, no token, 502. The photo always stays. ---- */
-    const snap = async () => { await again(); await page.locator('#open-camera').click(); await page.waitForFunction(() => document.getElementById('camera12-video').videoWidth > 0); await page.locator('#camera12-shutter').click(); };
+    const snap = async () => { await again(); await page.evaluate(() => CHADScan12.open('food')); await page.waitForFunction(() => document.getElementById('camera12-video').videoWidth > 0); await page.locator('#camera12-shutter').click(); };
     const trouble = () => page.waitForFunction(() => document.getElementById('nutrition12').open && document.getElementById('nutrition12').dataset.state === 'error');
     mode = 'abort'; await snap(); await trouble();
     assert.match(await page.locator('#nutrition12-body').textContent(), new RegExp(OFFLINE.replace(/[-]/g, '\\-')));
@@ -264,7 +264,7 @@ const WORDS = { name: 'Described chicken salad', kcal: 380, protein_g: 42, carbs
     mode = '401'; await snap(); await trouble();
     assert.match(await page.locator('#nutrition12-body').textContent(), /Advanced › paste setup link/); assert(await page.locator('#n12-setup').isVisible(), 'AI settings for a rejected token');
     await page.locator('#nutrition12-close').click(); await closed(page);
-    mode = '502'; await snap(); await trouble(); assert.match(await page.locator('#nutrition12-body').textContent(), /Can’t reach your PC/); await page.locator('#nutrition12-close').click(); await closed(page);
+    mode = '502'; await snap(); await trouble(); assert.match(await page.locator('#nutrition12-body').textContent(), /Food estimate unavailable/); await page.locator('#nutrition12-close').click(); await closed(page);
     mode = 'hang'; await page.evaluate(() => { RECScan.TIMEOUT.proxy = 1500; }); await snap(); await trouble();
     assert.match(await page.locator('#nutrition12-body').textContent(), /took too long/); assert.match(await page.locator('#nutrition12-body').textContent(), new RegExp(OFFLINE.replace(/[-]/g, '\\-')));
     // Search from the error: the add-food sheet opens; the draft stays.
@@ -321,7 +321,7 @@ const WORDS = { name: 'Described chicken salad', kcal: 380, protein_g: 42, carbs
 
     /* ---- 5. no live camera (an iPhone home-screen app): the shutter opens the system camera, Gallery the library ---- */
     ({ context, page, errors } = await open({ camera: false }));
-    await page.locator('#open-camera').click(); assert.match(await page.locator('#camera12-status').textContent(), /shutter/);
+    await page.evaluate(() => CHADScan12.open('food')); assert.match(await page.locator('#camera12-status').textContent(), /shutter/);
     assert.equal(await page.locator('#camera12-torch').isVisible(), false, 'no flash without a camera');
     const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 1600; c.height = 1200; const g = c.getContext('2d'); g.fillStyle = '#7a6a55'; g.fillRect(0, 0, 1600, 1200); return c.toDataURL('image/png').split(',')[1]; });
     let [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('#camera12-shutter').click()]);
@@ -331,7 +331,7 @@ const WORDS = { name: 'Described chicken salad', kcal: 380, protein_g: 42, carbs
     await cardOpen(page); assert.equal(calls.length, count + 1);
     const sizes2 = await photoSize(page); assert.deepEqual(sizes2.at(-1).image, [1024, 768], 'file photo downscaled to 1024 px');
     await page.locator('#n12-done').click(); await closed(page);
-    await again(); await page.locator('#open-camera').click();
+    await again(); await page.evaluate(() => CHADScan12.open('food'));
     [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.locator('[data-mode12="gallery"]').click()]);
     assert.equal(await chooser.element().getAttribute('capture'), null, 'Gallery = photo library'); await page.keyboard.press('Escape');
     assert.deepEqual(errors, []);

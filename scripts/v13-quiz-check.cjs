@@ -150,8 +150,9 @@ const errorShown = page => page.evaluate(() => { const e = document.querySelecto
       const g0 = await goals(page);
       await page.click('#quiz13 [data-q13="enter"]');
       ok('enter step', (await step(page)) === 'enter');
-      const pre = await page.evaluate(() => ['kcal', 'protein', 'carbs', 'fat'].map(k => Number(document.getElementById('q13-' + k).value)));
-      ok('enter: prefilled with today’s targets', eq(pre, g0), pre.join(','));
+      const pre = await page.evaluate(() => ['kcal', 'protein', 'carbs', 'fat'].map(k => document.getElementById('q13-' + k).value));
+      // v13h: a fresh guest has no targets yet, so nothing is borrowed (prefill with set targets is checked in section 7)
+      ok('enter: fresh guest starts with empty fields, no borrowed targets', pre.every(v => v === '') && g0[1] === 0, pre.join(',') + ' | ' + g0.join(','));
       await page.fill('#q13-protein', '0'); await next(page);
       ok('enter: protein 0 -> error, stays', (await step(page)) === 'enter' && await errorShown(page));
       await checkLayout(page, 'enter 360 dark (error)', 1); await shot(page, 'quiz-enter-error-dark-360');
@@ -256,6 +257,11 @@ const errorShown = page => page.evaluate(() => { const e = document.querySelecto
       ok('Settings rerun opens at choose', (await step(page)) === 'choose');
       await page.click('#quiz13 .q13__back'); await page.waitForTimeout(100);
       ok('Settings: Back on choose just closes', !(await page.$('#quiz13')) && !(await page.$('#onboard13')));
+      await page.click('#q13-open'); await page.click('#quiz13 [data-q13="enter"]');
+      const preSet = await page.evaluate(() => ['kcal', 'protein', 'carbs', 'fat'].map(k => Number(document.getElementById('q13-' + k).value)));
+      ok('enter with targets set: prefilled with today’s targets', eq(preSet, await goals(page)), preSet.join(','));
+      await page.click('#quiz13 .q13__back'); await page.waitForTimeout(100); await page.click('#quiz13 .q13__back'); await page.waitForTimeout(100);
+      ok('enter: Back twice closes without changes', !(await page.$('#quiz13')) && eq((await snap()).goals, s0.goals));
       await page.click('#q13-open'); await page.click('#quiz13 [data-q13="suggest"]');
       await page.fill('#q13-age', '35'); await page.click('[data-q13-sex="female"]'); await next(page);
       await page.fill('#q13-height', '168'); await page.fill('#q13-weight', '72.5'); await next(page);   // synthetic fixture

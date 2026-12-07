@@ -1,12 +1,13 @@
 // Synthetic planned-food journal and UI checks. Browser suites run sequentially via run-all.cjs.
 const assert = require('node:assert/strict');
-const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
+const { serve, launch, watch, saved, IPHONE, NOON, openMore } = require('./harness.cjs');
 const key = '2026-11-24';
 (async () => {
   const server = await serve(8112), browser = await launch();
   try {
     for (const [width, height] of [[393, 852], [375, 667]]) for (const theme of ['light', 'dark']) {
       const context = await browser.newContext({ viewport: { width, height }, ...IPHONE, colorScheme: theme, reducedMotion: 'reduce', serviceWorkers: 'block' });
+      await openMore(context);                                       // v13e+: planned food sits under More on Today
       const page = await context.newPage(), errors = watch(page);
       await page.clock.install({ time: new Date(NOON) });
       await page.goto('http://127.0.0.1:8112/');
@@ -17,7 +18,7 @@ const key = '2026-11-24';
       const tap = async s => { const e = page.locator(s); await e.scrollIntoViewIfNeeded(); await e.tap(); };
       const undo = async () => { await page.waitForTimeout(450); await tap('#undo-toast button'); };
       const manual = async () => {
-        await tap('#add-food'); await tap('#builder-type');
+        await tap('#daily-add-food'); await tap('#builder-type');
         await page.locator('#n12-name').fill('Chicken salad');
         for (const [id, value] of [['kcal', '420'], ['protein', '35'], ['carbs', '24'], ['fat', '18']]) await page.locator('#n12-' + id).fill(value);
       };
@@ -59,7 +60,7 @@ const key = '2026-11-24';
       assert.equal((await saved(page)).planned12[key].length, 1); await undo(); assert.equal((await saved(page)).planned12['2026-11-23'], undefined);
       await page.evaluate(() => CHADUX.showView('today'));
       // Planning the builder contents and ordinary manual logging both remain available.
-      await tap('#add-food'); await tap('#builder-chips [data-food=eggs]'); await tap('#builder-later');
+      await tap('#daily-add-food'); await tap('#builder-chips [data-food=eggs]'); await tap('#builder-later');
       assert.equal((await saved(page)).planned12[key].length, 2); await undo();
       await manual(); await tap('#n12-done'); await tap('#builder-log');
       assert.equal((await saved(page)).entries.filter(e => e.day === key).length, 1);

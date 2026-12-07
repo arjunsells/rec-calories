@@ -830,5 +830,5 @@
   matchMedia('(prefers-color-scheme:dark)').addEventListener('change', () => applyTheme(current?.arcadeTheme || 'system'));
   // The builder logs into a slot through the same reversible path as a card (tier C), and saves meals to the journal.
   const logCustom = (slotId, item) => { const slot = slotById(slotId); return !!slot && choose(slot, { tier: 'C', title: item.name, macros: item.macros, source: 'custom', parts: item.parts }, null, true); };   // Log never removes
-  window.CHADQuest = { longPress, dayKey, shift, weekday, monday, waterGoal, phase, goals, phaseHint, deload, daily, week, stats, waterStreak, training, sessionLength, sessionProgress, render, paintCharts, THREE_MEALS, SNACK_GAP, remaining, bestFit, yesterdayMeal, myMeals, logCustom, saveMyMeal, forgetMyMeal, nowFor: (state, key) => nowFor(state, daily(state, key), key, CHADTrain.plan(key)) };
+  window.CHADQuest = { longPress, dayKey, shift, weekday, monday, waterGoal, phase, goals, settingsAt, phaseHint, deload, daily, week, stats, waterStreak, training, sessionLength, sessionProgress, render, paintCharts, THREE_MEALS, SNACK_GAP, remaining, bestFit, yesterdayMeal, myMeals, logCustom, saveMyMeal, forgetMyMeal, nowFor: (state, key) => nowFor(state, daily(state, key), key, CHADTrain.plan(key)) };
 })();

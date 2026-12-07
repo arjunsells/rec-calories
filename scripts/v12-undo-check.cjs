@@ -10,19 +10,27 @@
 // double taps (the card on top settling), a double tap on Undo, switching on and off, Undo/Redo rounds, celebrations once.
 // Synthetic journal in a disposable browser profile only.
 const assert = require('node:assert/strict');
-const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
+const { serve, launch, watch, saved, IPHONE, NOON, openMore } = require('./harness.cjs');
 
 (async () => {
   const server = await serve(8094), browser = await launch();
   try {
     const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'reduce' });
+    await openMore(context);                                       // v13e+: Today's details sit under More
     const page = await context.newPage(), errors = watch(page), key = '2026-11-24';
     await page.clock.install({ time: new Date(NOON) });
     await page.goto('http://127.0.0.1:8094/');
     // Three full days before today, and two other-food entries to change and delete.
     await page.evaluate(() => {
-      const q = CHADQuest, s = { schemaVersion: 5, journeyStartDate: '2026-10-08', target: 1900, proteinGoal: 220, carbsGoal: 150, fatGoal: 45, entries: [], questsV5: {} };
-      for (let n = 1; n <= 3; n++) { const k = q.shift('2026-11-24', -n); CHADPlan.forEach(slot => { const c = slot.choices[0]; s.entries.push({ id: 'plan-' + k + '-' + slot.id, day: k, name: c.title, kcal: c.macros[0], protein: c.macros[1], carbs: c.macros[2], fat: c.macros[3], meal: slot.name, source: 'plan', planSlot: slot.id }); }); s.questsV5[k] = { picks: { L: 'S', P: 'S', D: 'S' }, water: q.waterGoal(k), steps: true }; }
+      // v13h ships no starter meals: the member's own go-to list (synthetic) is what logs a meal in one tap.
+      const goto12 = { items: [
+        { id: 'u-lunch', name: "Nando's ½ PERi chicken", when: 'Lunch', meal: 'Lunch', kcal: 715, p: 108, c: 1.1, f: 30.8 },
+        { id: 'u-dinner', name: 'Steak & mash + spuds', when: 'Dinner', meal: 'Dinner', kcal: 820, p: 68, c: 96.7, f: 17 },
+        { id: 'u-pouch', name: 'YoPRO Perform pouch', meal: 'Snacks', kcal: 120, p: 20.1, c: 6.8, f: 1.2 },
+        { id: 'u-noodle', name: 'Gochi noodle meal', meal: 'Snacks', kcal: 225, p: 31.8, c: 25.2, f: 2.6 }] };
+      const q = CHADQuest, s = { schemaVersion: 5, journeyStartDate: '2026-10-08', target: 1900, proteinGoal: 220, carbsGoal: 150, fatGoal: 45, goto12, entries: [], questsV5: {} };
+      // The v12i Strict meals, as history.
+      for (let n = 1; n <= 3; n++) { const k = q.shift('2026-11-24', -n); [['L', 'Lunch', "Nando's ½ PERi chicken", 715, 108, 1.1, 30.8], ['D', 'Dinner', 'Roast chook & spuds', 1011, 86.6, 126.2, 16.9], ['P', 'Snack', 'YoPRO × 2', 182.2, 30.4, 12.2, 1]].forEach(([id, meal, name, kcal, protein, carbs, fat]) => s.entries.push({ id: 'plan-' + k + '-' + id, day: k, name, kcal, protein, carbs, fat, meal, source: 'plan', planSlot: id })); s.questsV5[k] = { picks: { L: 'S', P: 'S', D: 'S' }, water: q.waterGoal(k), steps: true }; }
       s.entries.push({ id: 'synthetic-coffee', day: '2026-11-24', name: 'Synthetic flat white', kcal: 120, protein: 8, carbs: 10, fat: 6, meal: 'Lunch', source: 'manual' }, { id: 'synthetic-bar', day: '2026-11-24', name: 'Synthetic protein bar', kcal: 200, protein: 20, carbs: 18, fat: 7, meal: 'Lunch', source: 'search' });
       // An older-style entry: decimal values (shown rounded on the card) and no portion.
       s.entries.push({ id: 'synthetic-soup', day: '2026-11-24', name: 'Synthetic soup', kcal: 182.2, protein: 12.35, carbs: 20.04, fat: 7.25, meal: 'Lunch', source: 'search' });
@@ -33,7 +41,8 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     const again = async locator => { await page.waitForTimeout(450); await tap(locator); };
     const toast = () => page.locator('#undo-toast button');
     const view = async name => { await page.waitForTimeout(450); if (name === 'settings') await page.locator('#open-settings').tap(); else await page.locator(`[data-view=${name}]`).tap(); };
-    const later = async open => { if ((await page.locator('#later-toggle').getAttribute('aria-expanded') === 'true') !== open) await again(page.locator('#later-toggle')); };
+    const goto = id => page.locator(`#goto12-list [data-goto="${id}"]`);
+    const ticked = (j, id, day = key) => j.entries.filter(e => e.goto === id && e.day === day).length;
     // v12: the food list is Recently eaten (#recent12); a row opens the nutrition card (#nutrition12, "Edit food").
     const card = () => page.waitForFunction(() => { const d = document.getElementById('nutrition12'); return d.open && d.dataset.state === 'ready' && !!document.getElementById('n12-kcal'); });
     const closed = () => page.waitForFunction(() => !document.getElementById('nutrition12').open);
@@ -61,7 +70,7 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     assert.equal(base.streak, 48); assert.equal(base.shownStreak, '48 day streak'); assert.equal(base.water, 3);
     // v12: water is its own card above the thing to do now, all day; it is never the thing to do now (noon: lunch).
     assert.equal(await page.locator('#water-slot #water12[data-water]').count(), 1); assert.equal(await page.locator('#now [data-water]').count(), 0);
-    assert.equal(await page.locator('#now').getAttribute('data-meal-slot'), 'L');
+    assert.equal(await page.locator('#now').isVisible(), false, 'v13e+: no thing-to-do-now card');
 
     // The hero: a tap shows what was eaten, a second tap what is left. A view, never a change: nothing written, no Undo.
     const raw = () => page.evaluate(() => localStorage.getItem('rec-calories-v1'));
@@ -78,53 +87,38 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     assert.equal(await page.locator('#left-line').getAttribute('aria-pressed'), 'false'); assert.match(await page.locator('#remaining-label').innerText(), /^Calories left$/i);
     assert.equal(await raw(), stored); assert.equal(await page.locator('#undo-toast').isVisible(), false); assert.deepEqual(await snapshot(), base, 'back to what is left: exactly as before');
 
-    // Meals: the card on top, a switch and a remove in Later today, the long-press sheet.
-    await reversible('meal log (the card on top)', () => tap(page.locator('#now [data-slot=L][data-tier=S]')), j => assert.equal(j.questsV5[key].picks.L, 'S'));
-    await tap(page.locator('#now [data-slot=L][data-tier=S]'));                               // keep lunch logged
-    await later(true);
-    await reversible('meal switch (Later today)', () => again(page.locator('#later-more [data-slot=L][data-tier=F]')),
-      j => { assert.equal(j.questsV5[key].picks.L, 'F'); assert.equal(j.entries.filter(e => e.planSlot === 'L' && e.day === key).length, 1); });
-    await reversible('meal remove (tap the logged option)', () => again(page.locator('#later-more [data-slot=L][data-tier=S]')),
-      j => { assert.equal(j.questsV5[key].picks.L, undefined); assert.equal(j.entries.some(e => e.planSlot === 'L' && e.day === key), false); });
-    await reversible('meal log from the long-press sheet', async () => {
-      await page.waitForTimeout(450); const option = page.locator('#later-more [data-slot=D][data-tier=M]'); await option.scrollIntoViewIfNeeded(); const box = await option.boundingBox();
-      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await page.clock.runFor(600); await page.mouse.up();
-      await tap(page.locator('#detail-sheet').getByRole('button', { name: 'Log dinner' }));
-    }, j => assert.equal(j.questsV5[key].picks.D, 'M'));
+    // Go-tos (v13h: the member's own list stands in for the plan's meal cards, Later today and Quick log): tick, tick again.
+    await reversible('go-to log (tick)', () => again(goto('u-lunch')), j => assert.equal(ticked(j, 'u-lunch'), 1));
+    await again(goto('u-lunch'));                                                            // keep lunch logged
+    await reversible('go-to remove (tick the logged one again)', () => again(goto('u-lunch')), j => assert.equal(ticked(j, 'u-lunch'), 0));
+    await reversible('go-to dinner', () => again(goto('u-dinner')), j => { const e = j.entries.at(-1); assert.deepEqual([e.name, e.kcal, e.protein, e.goto, e.day], ['Steak & mash + spuds', 820, 68, 'u-dinner', key]); });
     // Water: the #water12 card, from nothing (the day's water did not exist before), and again. Never in #now.
-    await later(false);
     await reversible('water add (the water card)', () => tap(page.locator('#water12')), async j => {
       assert.equal(j.questsV5[key].water, .5); assert.match(await page.locator('#undo-toast').innerText(), /500 mL water/);
       assert.match(await page.locator('#water12-value').innerText(), /^0\.5\s*\/\s*4\.5 L$/); assert.equal(await page.locator('#now [data-water]').count(), 0, 'water never moves into the thing to do now');
     });
     await tap(page.locator('#water12')); await again(page.locator('#water12'));
     await reversible('water add again', () => again(page.locator('#water12')), j => assert.equal(j.questsV5[key].water, 1.5));
-    // The habits on and off (Later today).
-    await later(true);
-    for (const field of ['cardio', 'steps', 'sleep', 'electrolyte']) await reversible(field + ' on', () => again(page.locator(`#later-more [data-quest=${field}]`)), j => assert.equal(j.questsV5[key][field], true));
-    await again(page.locator('#later-more [data-quest=steps]'));
-    await reversible('steps off', () => again(page.locator('#later-more [data-quest=steps]')), j => assert.equal(j.questsV5[key].steps, false));
-    await later(false);
-    // The favourites, and + Food: Type it opens the nutrition card (empty calories, "Add to meal"), back to the sheet, Log.
-    await reversible('YoPRO pouch (Quick log)', () => again(page.locator('#quick [data-fav=yopro-pouch]')), j => assert.equal(j.entries.at(-1).fav, 'yopro-pouch'));
-    await reversible('Gochi noodle (Quick log)', () => again(page.locator('#quick [data-fav=gochi-noodle]')), j => assert.equal(j.entries.at(-1).kcal, 225));
+    // The habits lived in Later today, which v13e removed: Today offers no habit switches any more.
+    assert.equal(await page.locator('#later-toggle, #later-more, #quick').count(), 0, 'no Later today and no Quick log');
+    // Go-tos stand in for the Quick log favourites; + Food: Type it opens the nutrition card (empty calories, "Add to meal"), back to the sheet, Log.
+    await reversible('YoPRO pouch (go-to)', () => again(goto('u-pouch')), j => assert.equal(j.entries.at(-1).goto, 'u-pouch'));
+    await reversible('Gochi noodle (go-to)', () => again(goto('u-noodle')), j => assert.equal(j.entries.at(-1).kcal, 225));
     await reversible('+ Food, typed in (the card, Add to meal, Log)', async () => {
-      await again(page.locator('#add-food')); await tap(page.locator('#builder-type')); await card();
+      await again(page.locator('#daily-add-food')); await tap(page.locator('#builder-type')); await card();
       assert.equal(await page.locator('#n12-kcal').inputValue(), '', 'Type it: the calories start empty'); assert.match(await page.locator('#n12-done').innerText(), /^Add to meal$/i);
       await page.locator('#n12-name').fill('Synthetic wrap'); await page.locator('#n12-kcal').fill('350'); await page.locator('#n12-protein').fill('25');
       await tap(page.locator('#n12-done')); await page.locator('#builder-sheet').waitFor({ state: 'visible' }); await tap(page.locator('#builder-log'));
     }, j => { const e = j.entries.at(-1); assert.deepEqual([e.name, e.kcal, e.protein, e.planSlot], ['Synthetic wrap', 350, 25, undefined]); });
-    // A custom snack from the add-food sheet, and saving it as my meal (its Undo is in the sheet: checked in v12-meals-check).
-    await later(true);
-    await reversible('custom meal (Log snack)', async () => { await again(page.locator('#later-more [data-later-slot=P] [data-custom]')); await tap(page.locator('#builder-chips [data-food=yopro]')); await tap(page.locator('#builder-log')); }, j => assert.equal(j.questsV5[key].picks.P, 'C'));
-    await later(false);
+    // A food built in the add-food sheet (Add food on Today), logged.
+    await reversible('add-food sheet (a food chip, Log)', async () => { await again(page.locator('#daily-add-food')); await tap(page.locator('#builder-chips [data-food=yopro]')); await tap(page.locator('#builder-log')); }, (j, b) => { assert.equal(j.entries.length, b.entries.length + 1); assert.equal(j.entries.at(-1).day, key); });
     // A missed day (Settings › Selected day): the journey streak restarts the day after, and comes back with Undo.
     await page.evaluate(() => CHADUX.goTo('2026-11-21')); await view('settings');
     await reversible('missed day', async () => { await page.locator('#missed-day').check(); }, (j, b, after) => { assert.equal(j.questsV5['2026-11-21'].missed, true); assert.equal(after.streak, 3); assert.equal(after.shownStreak, '3 day streak'); });
     await page.locator('#close-settings').tap(); await page.evaluate(() => CHADUX.goTo(CHADQuest.dayKey()));
-    // Muay Thai on a past Wednesday (Later today), and Mark done in the Gym tab.
-    await page.evaluate(() => CHADUX.goTo('2026-11-18')); await later(true);
-    await reversible('Muay Thai done', () => again(page.locator('#later-more [data-quest=training]')), j => assert.equal(j.questsV5['2026-11-18'].training, true));
+    // Muay Thai on a past Wednesday (the Gym tab: v13e has no Later today), and Mark done in the Gym tab.
+    await page.evaluate(() => CHADUX.goTo('2026-11-18')); await view('training');
+    await reversible('Muay Thai done', () => again(page.locator('.training-level [data-quest=training]')), j => assert.equal(j.questsV5['2026-11-18'].training, true));
     await page.evaluate(() => CHADUX.goTo('2026-11-23')); await view('training');
     await reversible('Mark done (Gym tab)', () => again(page.locator('.training-level [data-quest=training]')), j => assert.equal(j.questsV5['2026-11-23'].training, true));
     // Gym mode on today's Pull: start, a set, a removed set, the finish.
@@ -213,49 +207,32 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     // v13: Cut's review date has passed; Reset starts with one tap on Today, with Undo (and its add-ons come with it).
     await reversible('phase review: Start Reset', () => tap(page.getByRole('button', { name: 'Start Reset' })), j => assert.deepEqual(j.customGoals, [2700, 200, 320, 70]));
     await tap(page.getByRole('button', { name: 'Start Reset' })); await page.waitForTimeout(450);
-    await reversible('add-on', () => tap(page.locator('#quick [data-addon=shake]')), j => assert.ok(j.entries.some(e => e.id === 'addon-2026-12-08-shake')));
+    assert.equal(await page.locator('#quick, [data-addon]').count(), 0, 'v13e: no Quick log, so no phase add-ons');
     await page.clock.setFixedTime(new Date(NOON)); await page.reload();
     console.log('PASS v12 every Undo path (' + paths.length + '): ' + paths.join(', ') + ' — exact journal, streaks and (hidden) score back each time; Redo exact; Undo again exact. Not changes: the hero tap (eaten mode) and Done on an untouched logged food write nothing (byte-identical journal, no toast, the Undo on screen kept); renaming only keeps 182.2 kcal / 12.35 g exact and adds no portion. Water is the #water12 card, never the thing to do now.');
 
-    // Accidental taps. Lunch goes back to not logged, so it is the thing to do at noon.
-    if ((await saved(page)).questsV5?.[key]?.picks?.L) { await later(true); await again(page.locator('#later-more [data-slot=L][data-tier=' + (await saved(page)).questsV5[key].picks.L + ']')); await later(false); }
-    await page.waitForTimeout(450); assert.equal(await page.locator('#now').getAttribute('data-meal-slot'), 'L');
+    // Accidental taps (v13e+: on the go-tos; there is no card on top for things to slide into).
     const clean = await snapshot();
-    // 1. A quick double tap on a card logs it once, and never acts on what slides into its place. v12: today's session
-    //    (the workout left open above) takes lunch's place, its Resume button right under the finger on the Medium go-to;
-    //    water has its own card and never moves into #now. Where Resume lands is measured first: log, measure, Undo.
-    const medium = page.locator('#now [data-slot=L][data-tier=M]'), centre = () => medium.evaluate(e => e.scrollIntoView({ block: 'center' }));
-    await centre(); const mb = await medium.boundingBox();
-    await page.touchscreen.tap(mb.x + mb.width / 2, mb.y + mb.height / 2);
-    assert.equal(await page.locator('#now').getAttribute('data-now'), 'session', 'the session slides into lunch’s place');
-    const rb = await page.locator('#now [data-gym-start]').boundingBox(); assert.match(await page.locator('#now [data-gym-start]').innerText(), /^Resume/);
-    await tap(toast()); await page.waitForTimeout(450); assert.deepEqual((await snapshot()).journal, clean.journal);
-    await centre(); assert.deepEqual(await medium.boundingBox(), mb, 'the same place again');
-    const top = Math.max(mb.y, rb.y), bottom = Math.min(mb.y + mb.height, rb.y + rb.height), x = rb.x + rb.width / 2, y = (top + bottom) / 2;
-    assert.ok(bottom - top >= 20, 'Resume lands under a finger on the Medium go-to');
-    await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y);
+    // 1. A quick double tap on a go-to logs it once (a second tap within 400 ms is a slip by design).
+    const row = goto('u-dinner'); await row.scrollIntoViewIfNeeded(); await page.waitForTimeout(450); const rb = await row.boundingBox();
+    await page.touchscreen.tap(rb.x + rb.width / 2, rb.y + rb.height / 2); await page.touchscreen.tap(rb.x + rb.width / 2, rb.y + rb.height / 2);
     let j = await saved(page);
-    assert.equal(j.questsV5[key].picks.L, 'M', 'a double tap on a meal still logs it once'); assert.equal(j.entries.length, clean.journal.entries.length + 1, 'one lunch, nothing else');
-    assert.equal(await page.evaluate(([px, py]) => !!document.elementFromPoint(px, py)?.closest('#now [data-gym-start]'), [x, y]), true, 'the second tap landed on Resume');
-    assert.equal(await page.locator('#gym').isVisible(), false, 'which waits for the move to settle: Gym mode stays shut');
-    assert.equal(JSON.stringify(j.questsV5[key].workout), JSON.stringify(clean.journal.questsV5[key].workout), 'and the workout is untouched');
-    assert.equal(j.questsV5[key].water, clean.journal.questsV5[key].water, 'and no water is added');
+    assert.equal(ticked(j, 'u-dinner'), ticked(clean.journal, 'u-dinner') + 1, 'a double tap on a go-to still logs it once'); assert.equal(j.entries.length, clean.journal.entries.length + 1, 'one dinner, nothing else');
+    assert.equal(j.questsV5?.[key]?.water, clean.journal.questsV5?.[key]?.water, 'and no water is added');
     // 2. A double tap on Undo undoes once and never lands on the Redo that takes its place.
     const button = await toast().boundingBox(); await page.waitForTimeout(400);
     await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2); await page.mouse.click(button.x + button.width / 2, button.y + button.height / 2);
-    assert.equal((await saved(page)).questsV5[key].picks?.L, undefined, 'one Undo, not Undo + Redo');
-    assert.deepEqual((await snapshot()).journal, clean.journal);
+    assert.deepEqual((await snapshot()).journal, clean.journal, 'one Undo, not Undo + Redo');
     // 3. Switching on and off again and again leaves the day exactly as it was.
-    await later(true);
     for (let i = 0; i < 3; i++) {
-      await again(page.locator('#later-more [data-quest=cardio]')); await again(page.locator('#later-more [data-quest=cardio]'));
-      await again(page.locator('#quick [data-fav=yopro-pouch]')); await tap(toast());
+      await again(goto('u-pouch')); await again(goto('u-pouch'));
+      await again(page.locator('#water12')); await tap(toast());
     }
     const farmed = await snapshot();
-    assert.equal(farmed.score, clean.score); assert.equal(farmed.streak, clean.streak); assert.equal(farmed.journal.entries.length, clean.journal.entries.length, 'no favourite left behind');
-    assert.equal(farmed.journal.questsV5[key].cardio, false, 'switched off again (the field is kept as false, as in v10)');
+    assert.equal(farmed.score, clean.score); assert.equal(farmed.streak, clean.streak); assert.equal(farmed.journal.entries.length, clean.journal.entries.length, 'no go-to left behind');
+    assert.equal(farmed.journal.questsV5?.[key]?.water, clean.journal.questsV5?.[key]?.water, 'no water left behind');
     // 4. Undo and Redo back and forth: the change of one log, never more.
-    await later(false); await page.waitForTimeout(450); await tap(page.locator('#now [data-slot=L][data-tier=S]')); const once = await snapshot();
+    await again(goto('u-lunch')); const once = await snapshot();
     for (let i = 0; i < 4; i++) { await tap(toast()); await tap(toast()); }
     assert.deepEqual((await snapshot()).journal, once.journal, 'four Undo/Redo rounds later: exactly one lunch');
     // 5. Celebrations happen once: a journey milestone (25 Nov is Day 49: seven weeks).

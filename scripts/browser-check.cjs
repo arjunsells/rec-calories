@@ -5,7 +5,7 @@
 // only. There is no live camera here (as in an iPhone home-screen app): the camera's shutter opens the system camera.
 // Set CHAD_LIVE_FOOD=1 to let the Open Food Facts requests reach the real service.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), assert = require('node:assert/strict');
-const { serve, launch, watch, saved, CACHE, NOON } = require('./harness.cjs');
+const { serve, launch, watch, saved, CACHE, NOON, openMore } = require('./harness.cjs');
 const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regression');
 const APP = 'http://127.0.0.1:8087', LIVE = !!process.env.CHAD_LIVE_FOOD;
 const product = { code: '9300652010794', product_name: 'Weet-Bix synthetic QA', brands: 'Synthetic', serving_size: '40 g', nutriments: { 'energy-kcal_100g': 400, proteins_100g: 10, carbohydrates_100g: 60, fat_100g: 3 } };
@@ -17,7 +17,7 @@ const product = { code: '9300652010794', product_name: 'Weet-Bix synthetic QA', 
     await context.addInitScript(() => Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: undefined }));
     // v13: a blank profile opens the first-run name picker over the page; this suite starts as member m1 (synthetic).
     await context.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });
-    const page = await context.newPage();
+    await openMore(context); const page = await context.newPage();
     const off = [], away = [];
     page.on('request', r => { const url = r.url(); if (/^https?:/.test(url) && !url.startsWith(APP)) away.push(url); });
     if (!LIVE) await context.route('https://*.openfoodfacts.org/**', route => { off.push(route.request().url()); return route.fulfill({ json: route.request().url().includes('/product/') ? { status: 1, product } : { products: [product] } }); });
@@ -31,7 +31,7 @@ const product = { code: '9300652010794', product_name: 'Weet-Bix synthetic QA', 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.equal(await page.evaluate(() => typeof window.ZXingBrowser), 'undefined', 'the barcode reader is not loaded until it is needed');
     const tap = async locator => { await locator.scrollIntoViewIfNeeded(); await locator.click(); };
-    const addFood = async () => { await page.waitForTimeout(420); await tap(page.locator('#add-food')); await page.locator('#builder-sheet').waitFor({ state: 'visible' }); };
+    const addFood = async () => { await page.waitForTimeout(420); await tap(page.locator('#daily-add-food')); await page.locator('#builder-sheet').waitFor({ state: 'visible' }); };
     const cameraOpen = () => page.waitForFunction(() => document.getElementById('camera12')?.open);
     const cardOpen = (timeout = 30000) => page.waitForFunction(() => { const d = document.getElementById('nutrition12'); return d.open && d.dataset.state === 'ready' && document.getElementById('n12-kcal'); }, null, { timeout });
     const trouble = () => page.waitForFunction(() => { const d = document.getElementById('nutrition12'); return d.open && d.dataset.state === 'error'; });
@@ -60,7 +60,7 @@ const product = { code: '9300652010794', product_name: 'Weet-Bix synthetic QA', 
     await tap(page.locator('#builder-ask-go')); await cameraOpen();
     await page.locator('#camera12-describe').click(); await page.locator('#describe12').fill('Synthetic soup'); await page.locator('#describe12-go').click();
     await trouble();
-    assert.match(await page.locator('#nutrition12-body').innerText(), /Can’t reach your PC[\s\S]*Advanced › paste setup link/);
+    assert.match(await page.locator('#nutrition12-body').innerText(), /Food estimate unavailable[\s\S]*Advanced › paste setup link/);
     for (const id of ['n12-search', 'n12-describe', 'n12-setup', 'n12-retry']) assert.equal(await page.locator('#' + id).isVisible(), true, id);
     assert.equal(away.length, 1, 'one real attempt without a saved token');
     await page.locator('#n12-discard').click(); await closed(); await page.locator('#builder-sheet').waitFor({ state: 'visible' });
@@ -196,8 +196,11 @@ const product = { code: '9300652010794', product_name: 'Weet-Bix synthetic QA', 
     }
     // AI settings opens Settings at the key (own-key mode), nothing on top. (From a card opened with the camera's +: from
     // the add-food sheet the sheet comes back over Settings, a v12 bug reported.) The refused words wait; Discard them.
-    mode = '401'; await page.waitForTimeout(420); await tap(page.locator('#open-camera')); await cameraOpen();
-    await page.locator('#camera12-describe').click(); await page.locator('#describe12').fill('Synthetic rice'); await page.locator('#describe12-go').click(); await trouble();
+    // v13g+: from Today's Take food photo (the system camera straight away; no + camera tab any more).
+    mode = '401'; await page.waitForTimeout(420);
+    const [direct] = await Promise.all([page.waitForEvent('filechooser'), tap(page.locator('#daily-food-photo'))]);
+    assert.equal(await direct.element().getAttribute('capture'), 'environment', 'Take food photo asks for the camera');
+    await direct.setFiles({ name: 'synthetic.png', mimeType: 'image/png', buffer: Buffer.from(image, 'base64') }); await trouble();
     assert.match(await page.locator('#nutrition12-body').innerText(), /OpenAI didn’t accept your key/);
     await page.locator('#n12-setup').click(); await page.locator('#settings').waitFor({ state: 'visible' }); await page.waitForTimeout(100);
     assert.equal(await page.locator('#ai-more').evaluate(d => d.open), true); assert.equal(await page.evaluate(() => document.activeElement.id), 'ai-key', 'ready to fix the key');
@@ -240,7 +243,8 @@ const product = { code: '9300652010794', product_name: 'Weet-Bix synthetic QA', 
     assert.match(await page.locator('#recent12').innerText(), /Nothing logged yet/);
     fs.mkdirSync(shots, { recursive: true });
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
-    for (const id of ['left-line', 'remaining', 'protein-left']) { const box = await page.locator('#' + id).boundingBox(); assert.ok(box && box.y >= 0 && box.y + box.height <= 844, id + ' on the first screen'); }
+    // v13: the hero and macros moved under More (open here); the first screen is the focal card, checked below.
+    for (const id of ['left-line', 'remaining', 'protein-left']) { const box = await page.locator('#' + id).boundingBox(); assert.ok(box && box.height > 0, id + ' shown under More'); }
     // v13: the focal card (protein left, kcal left) sits above the slim hero; both fit on the first screen.
     assert.deepEqual(await page.evaluate(() => [document.querySelector('#today13 .t13__big').textContent, document.querySelector('#today13 .t13__kcal').textContent]), ['220g', '1,900 kcal left']);
     for (const sel of ['#today13 .t13__big', '#today13 .t13__kcal']) { const box = await page.locator(sel).boundingBox(); assert.ok(box && box.y >= 0 && box.y + box.height <= 844, sel + ' on the first screen'); }

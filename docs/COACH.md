@@ -4,7 +4,7 @@ Files: `coach13.js`, `coach13.css`. Test: `node scripts/v13-coach-check.cjs` (We
 
 ## Open it
 
-- The 44 px chat button (`#open-coach`, label "Coach") next to Settings.
+- The 48 px chat button (`#open-coach`, label "Coach") next to Settings.
 - Settings → Coach → "Open Coach" (`#settings-coach`).
 - Full-height dialog. Escape or × closes it. Focus stays inside while it is open.
 

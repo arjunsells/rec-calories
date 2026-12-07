@@ -216,7 +216,8 @@
     const state = journal(), today = root.CHADQuest.dayKey(), recent = recentFoods(state, today), keys = new Set(recent.map(r => r.key));
     $('builder-recent').replaceChildren(...recent.map(r => chip(r, 'recent')));
     $('builder-recent').hidden = $('builder-recent-h').hidden = !recent.length;
-    const mine = slotId ? root.CHADQuest.myMeals(state, slotId).slice().reverse().map(fromMine) : [];
+    // v13 has no meal slots on Today: Add food (other food) still offers every saved meal.
+    const mine = (slotId ? root.CHADQuest.myMeals(state, slotId) : ['L', 'D', 'P'].flatMap(id => root.CHADQuest.myMeals(state, id))).slice().reverse().map(fromMine);
     $('builder-chips').replaceChildren(...mine.map(m => chip(m, 'mine')), ...FOODS.filter(f => !keys.has(f.id)).map(f => chip(fromFood(f))));
   }
   function paintFoot() {

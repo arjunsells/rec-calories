@@ -6,13 +6,14 @@
 // comes back; a haptic tick on each set; a closed app resumes mid-workout (offline, from the shell); 56 px targets
 // (72 px for the main ones) within thumb reach. Synthetic data in a disposable profile only.
 const assert = require('node:assert/strict');
-const { serve, launch, watch, saved, IPHONE } = require('./harness.cjs');
+const { serve, launch, watch, saved, IPHONE, openMore } = require('./harness.cjs');
 const MONDAY = '2026-11-23', START = '2026-11-23T16:20:00+09:30';
 
 (async () => {
   const server = await serve(8103), browser = await launch();
   try {
     const context = await browser.newContext({ viewport: { width: 375, height: 812 }, ...IPHONE, reducedMotion: 'reduce' });
+    await openMore(context);
     const page = await context.newPage(), errors = watch(page, text => text.includes('net::ERR_INTERNET_DISCONNECTED') || text.includes('net::ERR_FAILED'));
     process.on('exit', () => { if (process.exitCode && errors.length) console.error('Page errors seen before the failure: ' + errors.join(' | ')); });
     await page.addInitScript(() => {
@@ -53,24 +54,25 @@ const MONDAY = '2026-11-23', START = '2026-11-23T16:20:00+09:30';
     const gymOpen = () => page.locator('#gym').isVisible();
     const toast = () => page.locator('#undo-toast button');
     const restText = () => page.locator('#gym-rest-time').innerText();
+    // v13: Today has no session card (the Now card is gone); the Gym tab holds today's session and its one big Start.
+    const start = () => page.locator('#training .is-today [data-gym-start]');
+    const gymTab = async () => { if (!(await page.locator('#training').isVisible())) await tap(page.locator('[data-view=training]')); };
 
-    // 1. Today at 16:20 is the gym window: the session is the one thing to do, with one big Start (water, not yet drunk,
-    // has its own card above it and is never the thing to do now in v12).
-    const hero = page.locator('#now');
-    assert.equal(await hero.getAttribute('data-now'), 'session'); assert.match(await hero.innerText(), /Push[\s\S]*6 exercises · 60 min · then 2 km Zone 2/); assert.match(await hero.innerText(), /Now · 4–6 pm/i);
-    assert.equal(await page.locator('#water-slot #water12').count(), 1, 'the water card'); assert.equal(await page.locator('#now .water-row').count(), 0);
-    const startBox = await page.locator('#now [data-gym-start]').boundingBox(); assert.ok(startBox.height >= 72, 'Start is a big button: ' + startBox.height);
-    assert.equal(await page.locator('#now .meal-pick').count(), 0, 'no meal competes with the session at 4 pm');
+    // 1. Today at 16:20: no session card on Today (v13); the Gym tab shows Push with one big Start.
+    assert.equal(await page.locator('#now').isVisible(), false, 'no Now card on Today');
+    await gymTab(); assert.match(await page.locator('#training .is-today').innerText(), /Incline DB press[\s\S]*Start workout/);
+    const startBox = await start().boundingBox(); assert.ok(startBox.height >= 72, 'Start is a big button: ' + startBox.height);
+    assert.equal(await start().count(), 1, 'one Start');
     // Start, Undo (gone again), Redo (in progress: Resume), Resume.
-    await zero(); await tap(page.locator('#now [data-gym-start]')); assert.equal(await taps(), 1, 'one tap starts');
+    await zero(); await tap(start()); assert.equal(await taps(), 1, 'one tap starts');
     assert.equal(await gymOpen(), true); assert.equal(await page.evaluate(() => document.documentElement.classList.contains('is-gym')), true);
     assert.deepEqual({ ...(await workout()), start: 0 }, { id: 'push', start: 0, sets: [] });
     assert.equal(await page.evaluate(() => document.querySelector('main').inert), true, 'the page behind is inert');
     assert.equal(await page.evaluate(() => qaLocks.active), 1, 'the screen stays awake');
     await tap(toast()); assert.equal(await workout(), undefined, 'Undo takes the start back'); assert.equal(await gymOpen(), false);
     assert.equal(await page.evaluate(() => qaLocks.active), 0, 'and lets the screen sleep');
-    await tap(toast()); assert.ok(await workout(), 'Redo'); assert.match(await page.locator('#now [data-gym-start]').innerText(), /Resume/);
-    await tap(page.locator('#now [data-gym-start]')); assert.equal(await gymOpen(), true);
+    await tap(toast()); assert.ok(await workout(), 'Redo'); assert.match(await start().innerText(), /Resume/);
+    await tap(start()); assert.equal(await gymOpen(), true);
 
     // 2. One exercise at a time: name, prescription, the overload hint, kg/reps from last time.
     assert.equal(await page.locator('#gym-name').innerText(), 'Incline DB press'); assert.match(await page.locator('#gym-rx').innerText(), /3 × 6–10 reps · rest 2 min/);
@@ -120,10 +122,10 @@ const MONDAY = '2026-11-23', START = '2026-11-23T16:20:00+09:30';
     assert.equal(await gymOpen(), true, 'resumed'); assert.equal(await page.locator('#gym-name').innerText(), 'Machine chest press');
     assert.equal(await page.locator('#gym-dots .is-done').count(), 1); assert.equal(await page.locator('#gym-rest').isVisible(), true, 'the rest timer carried on');
     await context.setOffline(false);
-    // Minimise: back to Today, which offers Resume.
-    await tap(page.locator('[data-gym=close]')); assert.equal(await gymOpen(), false); assert.match(await page.locator('#now').innerText(), /Resume[\s\S]*3 of 18 sets/);
+    // Minimise: back to the app; the Gym tab offers Resume.
+    await tap(page.locator('[data-gym=close]')); assert.equal(await gymOpen(), false); await gymTab(); assert.match(await start().innerText(), /Resume[\s\S]*3 of 18 sets/);
     assert.equal(await page.evaluate(() => qaLocks.active), 0, 'no wake lock once minimised');
-    await tap(page.locator('#now [data-gym-start]')); assert.equal(await page.locator('#gym-name').innerText(), 'Machine chest press', 'Resume opens where it was');
+    await tap(start()); assert.equal(await page.locator('#gym-name').innerText(), 'Machine chest press', 'Resume opens where it was');
 
     // 6. Every remaining set: one tap each (kg and reps are already there), the next exercise slides in by itself.
     let guard = 0, gold = false;
@@ -148,12 +150,13 @@ const MONDAY = '2026-11-23', START = '2026-11-23T16:20:00+09:30';
     assert.ok(expected.prs.length >= 1); assert.match(await page.locator('#gym-done-prs').innerText(), /Incline DB press/); assert.match(await page.locator('#gym-done-next').innerText(), /Next: 2 km Zone 2/);
     assert.ok((await page.locator('[data-gym=done]').boundingBox()).height >= 72);
     await tap(page.locator('[data-gym=done]')); assert.equal(await gymOpen(), false); assert.equal(await page.evaluate(() => qaLocks.active), 0);
-    assert.equal(await page.locator('#now').getAttribute('data-meal-slot'), 'D', 'the session done: dinner is the thing to do'); assert.equal(await page.locator('[data-gym-start]').count(), 0, 'no Start left anywhere');
-    await tap(page.locator('#later-toggle')); assert.match(await page.locator('#later-more .ch-later__session').innerText(), new RegExp('Push[\\s\\S]*Done · ' + expected.minutes + ' min'));
+    await gymTab(); assert.equal(await page.locator('[data-gym-start]').count(), 0, 'no Start left anywhere');
+    assert.equal(await page.locator('#training .is-today').evaluate(c => c.classList.contains('is-done')), true, 'the session card shows done');
+    assert.equal(await page.locator('#now').isVisible(), false, 'and Today still has no session card');
 
     // 8. History and records. v12 lists five workouts (newest first), then "Show N more"; and the six most recent records,
     // then "Show all N". This workout and its records are on top.
-    await tap(page.locator('[data-view=history]'));
+    await tap(page.locator('[data-view=today]')); await tap(page.locator('[data-view=history]'));
     const row = page.locator(`#workouts [data-workout="${MONDAY}"]`);
     assert.match(await row.innerText(), /Mon 23 Nov[\s\S]*Push/); assert.match(await row.innerText(), new RegExp(Math.round(expected.volume).toLocaleString('en-AU') + ' kg · ' + expected.minutes + ' min'));
     assert.match(await row.innerText(), /PR/); assert.match(await page.locator('#workout-count').innerText(), /^6 sessions$/i);
@@ -174,11 +177,11 @@ const MONDAY = '2026-11-23', START = '2026-11-23T16:20:00+09:30';
     await tap(page.locator('[data-view=today]'));
     assert.match(await page.locator('#undo-toast').innerText(), /Push done · 18 sets/);
     await tap(toast()); w = await workout(); assert.equal(w.end, undefined); assert.equal(w.sets.length, 18); assert.equal((await saved(page)).questsV5[MONDAY].training, undefined);
-    assert.equal(await page.locator('#now').getAttribute('data-now'), 'session'); assert.match(await page.locator('#now').innerText(), /Resume/);
+    await gymTab(); assert.match(await start().innerText(), /Resume/, 'the Gym tab offers Resume again');
     await tap(toast()); assert.ok((await workout()).end, 'Redo'); assert.equal((await saved(page)).questsV5[MONDAY].training, true);
-    await tap(page.locator('[data-view=history]')); assert.equal(await page.locator(`#workouts [data-workout="${MONDAY}"]`).count(), 1);
+    await tap(page.locator('[data-view=today]')); await tap(page.locator('[data-view=history]')); assert.equal(await page.locator(`#workouts [data-workout="${MONDAY}"]`).count(), 1);
     assert.deepEqual(errors, []);
-    console.log('PASS v12 Gym mode: Start from the 4 pm session card on Today (the thing to do now, water on its own card) in 1 tap (Undo/Redo/Resume), one exercise at a time with prescription, "Last 22.5 kg × 8 → try 9 reps, then 25 kg" and pre-filled kg/reps, ±2.5 kg; a set = 1 tap with haptic, dot and toast; rest 2:00 with +15 s, Skip, true time through a locked screen and a success buzz; dot tap removes a set, Undo restores it in place; wake lock held, dropped when hidden, taken again, released on minimise/finish; resumed after a reload offline with the rest timer running; all 18 sets, auto-advance, gold Finish; finish screen (no XP) with volume, minutes, sets, PRs, next cardio, then dinner on top; Progress: the new workout first of five (date, session, volume, duration, PR) then "Show 1 more" with last week\'s, its six records first (est 1RM) then "Show all 13"; Undo/Redo of the finish; 56 px targets, 72 px main buttons in thumb reach; zero errors.');
+    console.log('PASS v12 Gym mode: Start from the Gym tab (no session card on Today in v13) in 1 tap (Undo/Redo/Resume), one exercise at a time with prescription, "Last 22.5 kg × 8 → try 9 reps, then 25 kg" and pre-filled kg/reps, ±2.5 kg; a set = 1 tap with haptic, dot and toast; rest 2:00 with +15 s, Skip, true time through a locked screen and a success buzz; dot tap removes a set, Undo restores it in place; wake lock held, dropped when hidden, taken again, released on minimise/finish; resumed after a reload offline with the rest timer running; all 18 sets, auto-advance, gold Finish; finish screen (no XP) with volume, minutes, sets, PRs, next cardio, then dinner on top; Progress: the new workout first of five (date, session, volume, duration, PR) then "Show 1 more" with last week\'s, its six records first (est 1RM) then "Show all 13"; Undo/Redo of the finish; 56 px targets, 72 px main buttons in thumb reach; zero errors.');
     await context.close();
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

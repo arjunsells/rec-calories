@@ -7,7 +7,7 @@
 // backup); phases with their goals and Quick log add-ons; a deload week; the theme; Gym mode without overflow; the
 // offline shell.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), assert = require('node:assert/strict');
-const { serve, launch, watch, saved, shellFiles, CACHE, NOON } = require('./harness.cjs');
+const { serve, launch, watch, saved, shellFiles, CACHE, NOON, openMore, READY } = require('./harness.cjs');
 const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regression');
 
 (async () => {
@@ -16,13 +16,19 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: 'dark', reducedMotion: 'reduce' }), page = await context.newPage();
     // v13: a blank profile opens the first-run name picker over the page; this suite starts as member m1 (synthetic).
     await context.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });
+    await openMore(context);                                          // v13e+: Today's details sit under More
     const errors = watch(page);
     await page.clock.install({ time: new Date(NOON) });
     const chartPixels = () => page.evaluate(() => [...document.querySelectorAll('#history canvas')].map(c => { const bytes = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let hash = 0; for (let i = 0; i < bytes.length; i++) hash = (hash * 31 + bytes[i]) | 0; return hash; }));
-    const go = async () => { await page.goto('http://127.0.0.1:8088/'); await page.waitForFunction(() => window.CHADQuest && document.getElementById('now').dataset.now); await page.evaluate(() => document.fonts.ready); };
-    const later = async open => { if ((await page.locator('#later-toggle').getAttribute('aria-expanded') === 'true') !== open) { await page.waitForTimeout(420); await page.locator('#later-toggle').click(); } };
-    const pick = async (slot, tier) => { await page.waitForTimeout(420); if (!await page.locator(`[data-slot=${slot}][data-tier=${tier}]`).count()) await later(true); await page.locator(`[data-slot=${slot}][data-tier=${tier}]`).click(); };
-    const tab = view => page.locator(`[data-view=${view}]`).click();
+    const go = async () => { await page.goto('http://127.0.0.1:8088/'); await page.waitForFunction(READY); await page.evaluate(() => document.fonts.ready); };
+    // v13h ships no starter meal plan: a typical day is three of the member's own go-tos (synthetic), ticked on Today.
+    const DAY = { items: [
+      { id: 'day-lunch', name: "Nando's ½ PERi chicken", when: 'Lunch', meal: 'Lunch', kcal: 715, p: 108, c: 1.1, f: 30.8 },
+      { id: 'day-dinner', name: 'Roast chook & spuds', when: 'Dinner', meal: 'Dinner', kcal: 1011, p: 86.6, c: 126.2, f: 16.9 },
+      { id: 'day-snack', name: 'YoPRO × 2', when: 'Snack', meal: 'Snacks', kcal: 182.2, p: 30.4, c: 12.2, f: 1 }] };
+    const tick = async id => { await page.waitForTimeout(420); const row = page.locator(`#goto12-list [data-goto="${id}"]`); await row.scrollIntoViewIfNeeded(); await row.click(); };
+    // v13: Progress opens from Today (View progress, under More), not from the tab bar.
+    const tab = async view => { if (view === 'history' && !(await page.locator('[data-view=history]').isVisible())) await page.locator('[data-view=today]').click(); await page.locator(`[data-view=${view}]`).click(); };
     const settings = async () => { await tab('today'); await page.locator('#open-settings').click(); };
     const theme = value => page.locator(`#theme-mode [data-theme-option=${value}]`).click();
     // The hero and the three macro cards: number and word each (textContent: the labels are styled in CSS).
@@ -32,11 +38,13 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
     const focal = () => page.evaluate(() => [document.querySelector('#today13 .t13__big').textContent, document.querySelector('#today13 .t13__kcal').textContent]);
     const records = () => page.locator('#records [data-record]').evaluateAll(n => n.map(e => e.dataset.record));
     await go();
-    assert.deepEqual((await page.locator('nav .ch-tab__label').allTextContents()).map(s => s.trim()), ['Today', 'Gym', 'Crew', 'Progress'], 'v13: Crew joins the tabs; Progress stays');
+    assert.deepEqual((await page.locator('nav .ch-tab__label').allTextContents()).map(s => s.trim()), ['Today', 'Gym', 'Crew', 'Coach'], 'v13e: Today, Gym, Crew and Coach; Progress sits under More on Today');
+    assert.equal(await page.locator('#daily-more [data-view=history]').count(), 1, 'View progress, under More');
+    await page.evaluate(g => { const s = JSON.parse(localStorage.getItem('rec-calories-v1')); s.goto12 = g; localStorage.setItem('rec-calories-v1', JSON.stringify(s)); }, DAY); await go();
     fs.mkdirSync(shots, { recursive: true });
 
     // A perfect day: three Strict meals (lunch, dinner, the snack): 1,908 kcal, 225 g protein, 140 g carbs, 49 g fat.
-    for (const slot of ['L', 'D', 'P']) await pick(slot, 'S');
+    for (const id of ['day-lunch', 'day-dinner', 'day-snack']) await tick(id);
     assert.deepEqual(await words(), ['8', 'Calories over', '5', 'Protein over', '11', 'Carbs left', '4', 'Fat over'], 'a typical Strict day lands within 1% of the goal: 8 kcal and 5 g protein over, carbs left, fat over');
     assert.equal(await page.locator('#carbs-card').getAttribute('aria-label'), 'Carbs: 140 of 150 g eaten, 11 g left'); assert.equal(await page.locator('#fat-card').getAttribute('aria-label'), 'Fat: 49 of 45 g eaten, 4 g over');
     assert.deepEqual(await page.evaluate(() => ['calorie-left', 'protein-card', 'carbs-card', 'fat-card'].map(id => document.getElementById(id).classList.contains('is-over'))), [true, true, false, true], 'over is marked on the hero, protein and fat');
@@ -47,11 +55,10 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
     assert.deepEqual(await page.locator('#recent12 .ch-food[data-entry] .ch-food__name').allTextContents(), ['YoPRO × 2', 'Roast chook & spuds', "Nando's ½ PERi chicken"], 'the three meals in Recently eaten, newest first');
     await page.locator('#left-line').click(); assert.equal(await page.locator('#remaining-label').textContent(), 'Calories over');
     assert.equal((await saved(page)).entries.length, 3);
-    // Switch a tier without duplicating; tap the logged option again to remove it.
-    await later(true); await pick('L', 'M'); assert.equal((await saved(page)).entries.length, 3); assert.equal((await saved(page)).questsV5['2026-11-24'].picks.L, 'M');
-    await pick('L', 'M'); assert.equal((await saved(page)).entries.length, 2); await later(false);
-    assert.equal(await page.locator('#now').getAttribute('data-meal-slot'), 'L', 'an unlogged lunch is the thing to do again at noon');
-    await pick('L', 'S');
+    // Tap a ticked go-to again to remove it (no duplicate); tick it again to log it. (v13h: no meal tiers, no Now card.)
+    await tick('day-lunch'); assert.equal((await saved(page)).entries.length, 2); assert.equal((await saved(page)).entries.some(e => e.goto === 'day-lunch'), false);
+    assert.equal(await page.locator('#now').isVisible(), false, 'no thing-to-do-now card');
+    await tick('day-lunch'); assert.equal((await saved(page)).entries.length, 3);
     // Settings: weigh-in and water for the day, with Undo.
     await settings(); await page.locator('#local-weight').fill('80'); await page.locator('#local-weight').dispatchEvent('change'); assert.equal((await saved(page)).questsV5['2026-11-24'].weight, 80);   // synthetic
     await page.locator('#water-amount').fill('4.2'); await page.locator('#water-amount').dispatchEvent('change'); assert.equal((await saved(page)).questsV5['2026-11-24'].water, 4.2);
@@ -93,7 +100,7 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
     assert.equal(await page.evaluate(() => localStorage.getItem('rec-calories-v11-backup')), legacy, 'the journal v12 found first is kept as it was');
     await page.evaluate(() => {
       const s = JSON.parse(localStorage.getItem('rec-calories-v1')), q = CHADQuest;
-      for (let n = 0; n < 30; n++) { const k = q.shift('2026-11-24', -n); s.questsV5 = s.questsV5 || {}; s.questsV5[k] = { picks: { L: 'S', D: 'S', P: 'S' }, water: q.waterGoal(k), steps: true }; CHADPlan.forEach(slot => { const c = slot.choices[0]; s.entries.push({ id: 'plan-' + k + '-' + slot.id, day: k, name: c.title, kcal: c.macros[0], protein: c.macros[1], carbs: c.macros[2], fat: c.macros[3], meal: slot.name, source: 'plan', planSlot: slot.id }); }); }
+      for (let n = 0; n < 30; n++) { const k = q.shift('2026-11-24', -n); s.questsV5 = s.questsV5 || {}; s.questsV5[k] = { picks: { L: 'S', D: 'S', P: 'S' }, water: q.waterGoal(k), steps: true }; [['L', 'Lunch', "Nando's ½ PERi chicken", 715, 108, 1.1, 30.8], ['D', 'Dinner', 'Roast chook & spuds', 1011, 86.6, 126.2, 16.9], ['P', 'Snack', 'YoPRO × 2', 182.2, 30.4, 12.2, 1]].forEach(([id, meal, name, kcal, protein, carbs, fat]) => s.entries.push({ id: 'plan-' + k + '-' + id, day: k, name, kcal, protein, carbs, fat, meal, source: 'plan', planSlot: id })); }   // the v12i Strict meals, as history
       const w = (k, kg) => ({ id: 'pull', start: Date.parse(k + 'T16:00:00+09:30'), end: Date.parse(k + 'T16:55:00+09:30'), sets: [{ x: 'Chest-supported row', kg, reps: 10, at: 1 }, { x: 'Pull-ups', kg: 0, reps: 9, at: 2 }] });
       s.questsV5['2026-11-10'].workout = w('2026-11-10', 50); s.questsV5['2026-11-10'].training = true; s.questsV5['2026-11-17'].workout = w('2026-11-17', 52.5); s.questsV5['2026-11-17'].training = true;
       // The rest of that Pull session the week before: seven records in all, so Progress shows six and Show all.
@@ -142,8 +149,8 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
     assert.ok(waterGoals.some(v => v.endsWith('/ 3.5'))); assert.ok(waterGoals.some(v => v.endsWith('/ 5')), 'Sunday 3.5 L, Saturday 5 L');
     await page.screenshot({ path: path.join(shots, 'progress-dark.png') });
 
-    // Phases (v13): the goals in force, their phase and its time left on the hero, the focal card and the macro cards, and
-    // that phase's add-ons in Quick log. A review date never switches targets by itself: Today asks, one tap starts the
+    // Phases (v13): the goals in force, their phase and its time left on the hero, the focal card and the macro cards
+    // (v13e+ has no Quick log, so no phase add-ons either). A review date never switches targets by itself: Today asks, one tap starts the
     // next phase from that day on, and earlier days keep their goals. (v12 switched Cut -> Reset -> Bulk by date.)
     const CUT = ['1,900', '220', '150', '45'], RESET = ['2,700', '200', '320', '70'], BULK = ['3,000', '200', '370', '80'];
     const review = () => page.evaluate(() => { const c = document.getElementById('plan13-review'); return c && !c.hidden ? c.dataset.kind + ': ' + c.textContent : ''; });
@@ -151,7 +158,7 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
       assert.deepEqual(await page.evaluate(() => ['remaining', 'protein-left', 'carbs-left', 'fat-left', 'phase-line'].map(id => document.getElementById(id).textContent)), [...goal, hint], what + ' goals, all left (nothing eaten yet)');
       assert.deepEqual(await focal(), [goal[1] + 'g', goal[0] + ' kcal left'], what + ' goals on the v13 focal card');
       await page.locator('#left-line').click(); assert.equal(await page.locator('#phase-line').textContent(), 'of ' + goal[0] + ' kcal', what + ' goal'); await page.locator('#left-line').click();
-      assert.equal(await page.locator('#quick [data-addon]').count(), addons, what + ' add-ons');
+      assert.equal(await page.locator('#quick, #quick [data-addon]').count(), 0, what + ': no Quick log add-ons (Quick log removed in v13e)'); void addons;
     };
     const day = async iso => { await page.clock.setFixedTime(new Date(iso + 'T12:00:00+09:30')); await page.reload(); await tab('today'); };
     const goalsOn = days => page.evaluate(days => days.map(d => CHADApp.goals(d).target), days);
@@ -163,8 +170,6 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
     await day('2026-12-14'); await inForce(RESET, 'Reset · last day', 2, 'Reset on its review date');
     await page.getByRole('button', { name: 'Start Bulk' }).click(); await inForce(BULK, 'Bulk · 140d left', 3, 'Bulk');
     assert.deepEqual(await goalsOn(['2026-12-07', '2026-12-13', '2026-12-14']), [1900, 2700, 3000], 'Bulk from that day on; earlier days kept');
-    await page.locator('#quick [data-addon=shake]').click(); assert.equal((await saved(page)).entries.at(-1).source, 'addon'); assert.equal(await page.locator('#quick [data-addon=shake]').getAttribute('aria-pressed'), 'true');
-    await page.waitForTimeout(420); await page.locator('#quick [data-addon=shake]').click(); assert.equal((await saved(page)).entries.some(e => e.id === 'addon-2026-12-14-shake'), false, 'a second tap takes it off');
     // A deload week: the Gym tab says so, and 3 sets become 2.
     await page.clock.setFixedTime(new Date('2026-12-29T12:00:00+09:30')); await page.reload(); await tab('training');
     assert.equal(await page.locator('.deload').isVisible(), true); assert.match(await page.locator('#training .is-today .exercise-row').first().innerText(), /2 × 6–10/, 'deload: 3 sets become 2');

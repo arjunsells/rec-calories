@@ -26,6 +26,7 @@ function journal() {
   const ex = shift(TODAY, -3);
   return {
     schemaVersion: 5, journeyStartDate: '2026-10-08', phaseMode: 'custom', customGoals: [2500, 220, 250, 70], target: 2500, proteinGoal: 220, carbsGoal: 250, fatGoal: 70, entries,
+    goto12: H.GOTO,   // v13: no built-in starter go-tos, so seed the synthetic qa-* list
     savedFoods12: [{ id: 'sf-egg', name: 'Boiled egg', kcal: 78, protein: 6.5, carbs: 0.6, fat: 5.3, grams: null }, { id: 'sf-rice', name: 'Microwave rice', kcal: 200, protein: 4, carbs: 42, fat: 1.5, grams: 125 }],
     weights13: { [shift(TODAY, -9)]: 91.0, [shift(TODAY, -8)]: 90.8, [shift(TODAY, -2)]: 90.4, [YDAY]: 90.0 },   // synthetic
     questsV5: { [ex]: { workout: { id: 'upper', start: Date.parse(ex + 'T07:30:00Z'), end: Date.parse(ex + 'T08:30:00Z'), sets: [{ x: 'Bench press', kg: 80, reps: 6, at: Date.parse(ex + 'T07:40:00Z') }, { x: 'Bench press', kg: 75, reps: 8, at: Date.parse(ex + 'T07:45:00Z') }] } } },
@@ -80,8 +81,9 @@ const overflow = page => page.evaluate(() => {
     let { ctx, page, errors } = await open(browser, {});
     allErrors.push(['A', errors]);
     ok('context mode', true, ctx.mode);
-    const entryBtn = await page.evaluate(() => { const b = document.getElementById('open-coach'), g = document.getElementById('open-settings'), r = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), next: b.nextElementSibling === g, w: Math.round(r.width), h: Math.round(r.height), row: !!document.getElementById('settings-coach') }; });
-    ok('Coach button sits next to Settings in the date bar (48px, aria-label Coach) + Settings row', entryBtn.label === 'Coach' && entryBtn.next && entryBtn.w === 48 && entryBtn.h === 48 && entryBtn.row, JSON.stringify(entryBtn));
+    // v13h: Coach is the fourth dock tab (labelled "Coach"), no longer an icon beside Settings
+    const entryBtn = await page.evaluate(() => { const b = document.getElementById('open-coach'), r = b.getBoundingClientRect(); return { name: b.getAttribute('aria-label') || b.textContent.trim(), dock: !!b.closest('.ch-tabbar'), last: b.parentElement.lastElementChild === b, w: Math.round(r.width), h: Math.round(r.height), row: !!document.getElementById('settings-coach') }; });
+    ok('Coach is the last dock tab (>= 44x44, named Coach) + Settings row', entryBtn.name === 'Coach' && entryBtn.dock && entryBtn.last && entryBtn.w >= 44 && entryBtn.h >= 44 && entryBtn.row, JSON.stringify(entryBtn));
     await page.screenshot({ path: path.join(SHOTS, 'today-entry-light-390.png') });
     await openCoach(page);
     const sheet = await page.evaluate(() => { const d = document.getElementById('coach13'), log = document.getElementById('coach13-log'), inp = document.getElementById('coach13-input'); return { modal: d.matches(':modal'), labelled: d.getAttribute('aria-labelledby'), log: log.getAttribute('role') + '/' + log.getAttribute('aria-live'), font: getComputedStyle(inp).fontSize, chips: [...document.querySelectorAll('#coach13-chips .c13__chip')].map(c => c.textContent), ai: document.getElementById('coach13-ai').checked, note: document.getElementById('coach13-privacy').textContent, full: Math.round(d.getBoundingClientRect().height) }; });

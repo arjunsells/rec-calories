@@ -44,7 +44,8 @@ async function open(browser, { scheme = 'light', time = TODAY + 'T12:00:00+09:30
   const page = await ctx.newPage(), errors = H.watch(page), reqs = [];
   page.on('request', r => reqs.push({ url: r.url(), method: r.method(), body: r.postData(), type: r.resourceType(), at: Date.now() }));
   await page.goto(ORIGIN + '/');
-  await page.waitForSelector('#checkin13 .ci13__btn', { timeout: 10000 });
+  // v13h hides the status chips and quick flag buttons (theme13.css); they stay in the DOM, so wait for them attached
+  await page.waitForSelector('#checkin13 .ci13__btn', { state: 'attached', timeout: 10000 });
   await page.waitForTimeout(300);
   return { ctx, page, errors, reqs };
 }
@@ -56,7 +57,8 @@ const core = s => { const c = { ...s }; for (const k of ['checkin13', 'schemaVer
 const undo = async page => { await page.waitForTimeout(400); await page.getByRole('button', { name: /^Undo/ }).first().click(); await page.waitForTimeout(350); };
 const toastText = page => page.evaluate(() => document.getElementById('undo-toast')?.textContent || '');
 const go = async (page, key) => { await page.evaluate(k => CHADUX.goTo(k), key); await page.waitForTimeout(400); };
-const tap = async (page, flag) => { await page.click(`#checkin13 .ci13__btn[data-flag="${flag}"]`); await page.waitForTimeout(250); };
+// The flag buttons are hidden in v13h, so the toggle logic is driven with a DOM click (same handler, no visible control).
+const tap = async (page, flag) => { await page.evaluate(f => document.querySelector(`#checkin13 .ci13__btn[data-flag="${f}"]`).click(), flag); await page.waitForTimeout(250); };
 const photos = page => page.evaluate(() => new Promise(resolve => {
   const r = indexedDB.open('chad-photo13', 1);
   r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('days')) r.result.createObjectStore('days'); };
@@ -77,7 +79,7 @@ async function layout(page, label) {
     const ctl = [...box.querySelectorAll('button')].map(b => b.getBoundingClientRect()).filter(x => x.width);
     const small = ctl.filter(x => x.height < 44 - 0.5 || x.width < 44 - 0.5).length;
     const outside = [...box.querySelectorAll('*')].filter(n => { const q = n.getBoundingClientRect(); return q.width && (q.right > vw + 0.5 || q.left < -0.5); }).length;
-    const btns = [...box.querySelectorAll('.ci13__btn')].map(b => b.getBoundingClientRect()); let gap = Infinity; for (let i = 1; i < btns.length; i++) gap = Math.min(gap, btns[i].left - btns[i - 1].right);
+    const btns = [...box.querySelectorAll('.ci13__btn')].map(b => b.getBoundingClientRect()).filter(x => x.width); let gap = Infinity; for (let i = 1; i < btns.length; i++) gap = Math.min(gap, btns[i].left - btns[i - 1].right);
     return { sw: document.documentElement.scrollWidth, vw, right: r.right, small, outside, gap: Math.round(gap) };
   });
   ok(label + ': no horizontal overflow, block inside viewport', m.sw <= m.vw && m.right <= m.vw + 0.5 && m.outside === 0, JSON.stringify(m));
@@ -92,8 +94,10 @@ const shotOf = async (page, name) => { await page.evaluate(() => document.getEle
     // ---------------- 1) Today: chips from real data, toggles, Undo, nothing else changes ----------------
     let { ctx, page, errors, reqs } = await open(browser, {});
     ok('context mode', true, ctx.mode);
-    const place = await page.evaluate(() => { const c = document.getElementById('checkin13'), prev = c.previousElementSibling; return { prev: prev && prev.id, hasWater: !!(prev && prev.querySelector('#water12')), inFirst: c.parentElement.id }; });
-    ok('block sits right after the water card', place.prev === 'water-slot' && place.hasWater && place.inFirst === 'first', JSON.stringify(place));
+    const place = await page.evaluate(() => { const c = document.getElementById('checkin13'), next = c.nextElementSibling; return { next: next && next.id, inFirst: c.parentElement.id }; });
+    ok('v13h: block sits right before the More fold, outside it', place.next === 'daily-more' && place.inFirst === 'first', JSON.stringify(place));
+    const simple = await page.evaluate(() => { const shown = sel => [...document.querySelectorAll(sel)].some(n => n.getClientRects().length > 0); return { top: shown('#checkin13 .ci13__top'), chips: shown('#checkin13 .ci13__chips'), btns: shown('#checkin13 .ci13__btn'), photo: shown('#checkin13 [data-ci="photo-take"]') }; });
+    ok('v13h: check-in shows the photo only; status chips and quick buttons hidden by design', !simple.top && !simple.chips && !simple.btns && simple.photo, JSON.stringify(simple));
     const eyebrow = await page.textContent('#checkin13 .ci13__eyebrow');
     ok('eyebrow says Check-in', eyebrow.trim() === 'Check-in', eyebrow);
     const pGoal = await page.evaluate(k => CHADApp.goals(k).proteinGoal, TODAY);
@@ -118,8 +122,8 @@ const shotOf = async (page, name) => { await page.evaluate(() => document.getEle
     ok('three check-ins stored', JSON.stringify(s.checkin13[TODAY]) === JSON.stringify({ trained: true, steps: true, sleep: true }), JSON.stringify(s.checkin13[TODAY]));
     await tap(page, 'sleep'); s = await st(page);
     ok('tap again un-checks', JSON.stringify(s.checkin13[TODAY]) === JSON.stringify({ trained: true, steps: true }));
-    const focus = await page.evaluate(() => document.activeElement?.dataset?.ci || document.activeElement?.tagName);
-    ok('focus stays on the tapped control after the rebuild', focus === 'flag-sleep', String(focus));
+    const focus = await page.evaluate(() => ({ inHidden: !!document.activeElement?.closest?.('#checkin13 .ci13__btns'), visible: [...document.querySelectorAll('#checkin13 .ci13__btn')].some(b => b.getClientRects().length) }));
+    ok('v13h: hidden quick buttons never hold focus after the rebuild', !focus.inHidden && !focus.visible, JSON.stringify(focus));
     await undo(page); s = await st(page);
     ok('Undo of un-check puts it back', s.checkin13[TODAY].sleep === true);
     for (const f of ['trained', 'steps', 'sleep']) await tap(page, f);
@@ -178,7 +182,7 @@ const shotOf = async (page, name) => { await page.evaluate(() => document.getEle
     ok('photo never enters the journal', core(s) === base && !JSON.stringify(s).includes('bytes'));
 
     // ---------------- 4) Reload keeps flags and photo ----------------
-    await page.reload(); await page.waitForSelector('#checkin13 .ci13__btn'); await page.waitForTimeout(600);
+    await page.reload(); await page.waitForSelector('#checkin13 .ci13__btn', { state: 'attached' }); await page.waitForTimeout(600);
     c = await chips(page); p = await pressed(page);
     ok('reload: flags persist', p.steps && !p.trained && !p.sleep, JSON.stringify(p));
     ok('reload: photo persists', c.photo && (await page.$('#checkin13 .ci13__thumb')) !== null && (await photos(page)).length === 1);
@@ -220,6 +224,8 @@ const shotOf = async (page, name) => { await page.evaluate(() => document.getEle
     ok('rollover: new day has no photo, nothing carried over', !c.photo && !c.trained && !c.food && (await page.$('#checkin13 [data-ci="photo-take"]')) !== null, JSON.stringify(c));
     s = await st(page);
     ok("rollover: yesterday's flags kept", s.checkin13?.[TODAY]?.trained === true && !s.checkin13?.[NEW], JSON.stringify(s.checkin13));
+    // v13h: the week strip lives under the closed "More food and progress" fold; open it as a user would
+    if (!(await page.evaluate(() => document.getElementById('daily-more')?.open))) await page.click('#daily-more > summary');
     await page.click(`#week [data-day="${TODAY}"]`); await page.waitForTimeout(500);
     p = await pressed(page); c = await chips(page);
     ok('week strip: yesterday shows its check-in and photo', p.trained && c.trained && c.photo, JSON.stringify({ p, photo: c.photo }));
@@ -233,7 +239,7 @@ const shotOf = async (page, name) => { await page.evaluate(() => document.getEle
       r.onupgradeneeded = () => { if (!r.result.objectStoreNames.contains('photos')) r.result.createObjectStore('photos'); };
       r.onsuccess = () => { const db = r.result, t = db.transaction('photos', 'readwrite'); t.objectStore('photos').put({ day, bytes: new Uint8Array([1, 2, 3]).buffer, type: 'image/png', score: 50, parts: { light: 10, contrast: 10, sharpness: 15, colour: 15 }, category: 'sharpness', method: 'craft-1', status: 'entered', at: new Date().toISOString() }, day); t.oncomplete = () => { db.close(); resolve(); }; };
     }), TODAY);
-    await page.reload(); await page.waitForSelector('#checkin13 .ci13__btn'); await page.waitForTimeout(700);
+    await page.reload(); await page.waitForSelector('#checkin13 .ci13__btn', { state: 'attached' }); await page.waitForTimeout(700);
     const mir = await page.evaluate(() => ({ mode: document.querySelector('#checkin13 .ci13__photo')?.dataset.photo, text: document.querySelector('#checkin13 .ci13__photo')?.textContent, take: !!document.querySelector('#checkin13 [data-ci="photo-take"]'), has: typeof CHADMirror13?.hasShot }));
     c = await chips(page);
     ok('Mirror shot counts: photo chip done, no second capture asked', mir.mode === 'mirror' && /Mirror shot counts/.test(mir.text) && !mir.take && c.photo && mir.has === 'function', JSON.stringify(mir));

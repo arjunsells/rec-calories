@@ -10,7 +10,7 @@
 // home indicator; and a pixel check that nothing shows through or collides with the floating tab bar.
 // Synthetic data only: a canvas stands in for the camera and the proxy is stubbed in the browser.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), assert = require('node:assert/strict');
-const { serve, launch, watch, saved, decodePNG, IPHONE, NOON } = require('./harness.cjs');
+const { serve, launch, watch, saved, decodePNG, IPHONE, NOON, openMore } = require('./harness.cjs');
 const shots = path.join(os.tmpdir(), 'chad-v12-qa');
 
 (async () => {
@@ -18,14 +18,15 @@ const shots = path.join(os.tmpdir(), 'chad-v12-qa');
   try {
     fs.mkdirSync(shots, { recursive: true });
     for (const [width, height] of [[393, 852], [375, 667]]) for (const theme of ['light', 'dark']) for (const safe of [false, true]) {
-      const context = await browser.newContext({ viewport: { width, height }, ...IPHONE, colorScheme: theme, reducedMotion: 'reduce' }), page = await context.newPage(), errors = watch(page, t => /status of 401/.test(t));   // the 401 is the stub's, on purpose
+      const context = await browser.newContext({ viewport: { width, height }, ...IPHONE, colorScheme: theme, reducedMotion: 'reduce' }); await openMore(context);   // v13: Today's details under More, open
+      const page = await context.newPage(), errors = watch(page, t => /status of 401/.test(t));   // the 401 is the stub's, on purpose
       let proxy = 'ok';
       await context.route('**/estimate', async route => { await new Promise(r => setTimeout(r, proxy === 'slow' ? 2500 : 300)); if (proxy === '401') return route.fulfill({ status: 401, contentType: 'application/json', body: '{}' }); route.fulfill({ contentType: 'application/json', body: JSON.stringify({ name: 'Synthetic chicken, rice and greens with a long name', grams: 420, kcal: 640, protein_g: 52, carbs_g: 62, fat_g: 18, fibre_g: 6, sugar_g: 4, confidence: .6, items: [{ name: 'Grilled chicken thigh, skin off', grams: 180, kcal: 340, protein_g: 44, carbs_g: 0, fat_g: 16 }, { name: 'White rice', grams: 180, kcal: 230, protein_g: 4.5, carbs_g: 50, fat_g: .5 }, { name: 'Broccoli', grams: 60, kcal: 20, protein_g: 2, carbs_g: 4, fat_g: .2 }] }) }); });
       await page.addInitScript(() => { const c = document.createElement('canvas'); c.width = 960; c.height = 720; const g = c.getContext('2d'); const draw = () => { g.fillStyle = '#6b5a48'; g.fillRect(0, 0, 960, 720); g.fillStyle = '#f4f1ea'; g.beginPath(); g.arc(480, 360, 260, 0, 7); g.fill(); }; draw(); setInterval(draw, 120); Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => c.captureStream(10) } }); });
       if (safe) await page.addInitScript(css => { const add = () => { const style = document.createElement('style'); style.textContent = css; document.documentElement.append(style); }; if (document.documentElement) add(); else new MutationObserver((m, o) => { if (document.documentElement) { o.disconnect(); add(); } }).observe(document, { childList: true }); }, ':root{--ch-sat:59px;--ch-sab:34px;--ch-sal:6px;--ch-sar:6px}');   // as soon as <html> exists, before any script
       await page.clock.install({ time: new Date(NOON) }); await page.goto('http://127.0.0.1:8091/');
       // A saved dinner, so its favourite and Same as yesterday are on screen too.
-      await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('rec-calories-v1')); s.myMeals = [{ id: 'my-qa', slot: 'D', name: 'Synthetic chook and spud bowl with corn', macros: [640, 52, 60, 18], parts: [] }]; s.questsV5 = { '2026-11-23': { picks: { D: 'C' } } }; s.entries = [{ id: 'plan-2026-11-23-D', day: '2026-11-23', name: 'Synthetic leftover pasta bake', kcal: 700, protein: 40, carbs: 80, fat: 20, planSlot: 'D', source: 'custom' }]; localStorage.setItem('rec-calories-v1', JSON.stringify(s)); localStorage.setItem('chad.aiProxyUrl', location.origin); localStorage.setItem('chad.aiProxyToken', 'synthetic-design-token'); });
+      await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('rec-calories-v1')); s.myMeals = [{ id: 'my-qa', slot: 'D', name: 'Synthetic chook and spud bowl with corn', macros: [640, 52, 60, 18], parts: [] }]; s.questsV5 = { '2026-11-23': { picks: { D: 'C' } } }; s.entries = [{ id: 'plan-2026-11-23-D', day: '2026-11-23', name: 'Synthetic leftover pasta bake', kcal: 700, protein: 40, carbs: 80, fat: 20, planSlot: 'D', source: 'custom' }]; s.goto12 = { items: [{ id: 'd-lunch', name: "Nando's ½ PERi chicken", when: 'Lunch · 12–1 pm', meal: 'Lunch', kcal: 715, p: 108, c: 1.1, f: 30.8 }, { id: 'd-pouch', name: 'YoPRO Perform pouch', meal: 'Snacks', kcal: 120, p: 20.1, c: 6.8, f: 1.2 }, { id: 'd-dinner', name: 'Synthetic chook and spud bowl with corn', when: 'Dinner · 7:30 pm', meal: 'Dinner', kcal: 640, p: 52, c: 60, f: 18 }] }; localStorage.setItem('rec-calories-v1', JSON.stringify(s)); localStorage.setItem('chad.aiProxyUrl', location.origin); localStorage.setItem('chad.aiProxyToken', 'synthetic-design-token'); });
       await page.reload(); await page.evaluate(() => document.fonts.ready);
       const name = width + 'x' + height + ' ' + theme + (safe ? ' safe' : '');
       const check = async label => {
@@ -100,7 +101,8 @@ const shots = path.join(os.tmpdir(), 'chad-v12-qa');
         assert.deepEqual(out.bad, [], name + ' Gym mode ' + label + ': 56 px targets, 72 px main buttons'); assert.deepEqual(out.off, [], name + ' Gym mode ' + label + ': every control on screen, clear of the notch and home indicator'); assert.equal(out.wide, false);
       };
       const sheetFits = async (id, label) => { const box = await page.locator('#' + id).boundingBox(); assert.ok(box.y >= (safe ? 59 : 0) - 1 && box.y + box.height <= height + 1, name + ' ' + label + ' fits the screen ' + JSON.stringify(box)); };
-      const tab = view => page.locator(`[data-view=${view}]`).tap();
+      // v13: Progress opens from Today (View progress, under More), not from the tab bar.
+      const tab = async view => { if (view === 'history' && !(await page.locator('[data-view=history]').isVisible())) await page.locator('.ch-tabbar [data-view=today]').tap(); await page.locator(`[data-view=${view}]`).tap(); };
       assert.equal(await page.evaluate(() => devicePixelRatio), 3);
       assert.equal(await page.evaluate(() => matchMedia('(pointer:coarse)').matches), true);
 
@@ -110,17 +112,17 @@ const shots = path.join(os.tmpdir(), 'chad-v12-qa');
       // v13: the focal card (#today13: protein left, kcal left, next go-to, Log meal) is the first screen on every phone; the
       // hero and the three macro rings stay under it as slim rows (brief: preserve the rings) and are the first screen too on
       // a 390x844-class phone. On a 667-tall phone they follow just below it, and the water card is no longer first-screen.
-      const first = await page.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(); return { focal: r('#today13').bottom, hero: r('#left-line').bottom, macros: r('#macros').bottom, water: r('#water12').bottom, dock: r('.ch-tabbar').top, order: ['#week', '#today13', '#left-line', '#macros', '#water12', '#now', '#after-now', '#recent12'].map(q => Math.round(r(q).top)) }; });
+      const first = await page.evaluate(() => { const r = q => document.querySelector(q).getBoundingClientRect(); return { focal: r('#today13').bottom, hero: r('#left-line').bottom, macros: r('#macros').bottom, water: r('#water12').bottom, dock: r('.ch-tabbar').top, order: ['#daily-food-photo', '#today13', '#week', '#left-line', '#macros', '#water12', '#goto12', '#recent12'].map(q => Math.round(r(q).top)) }; });
       assert.ok(first.focal <= first.dock, name + ' the focal card is on the first screen ' + JSON.stringify(first));
-      if (height > 800) assert.ok(first.hero <= first.dock && first.macros <= first.dock, name + ' the hero and the macro cards are on the first screen of a tall phone ' + JSON.stringify(first));
-      assert.deepEqual(first.order, first.order.slice().sort((x, y) => x - y), name + ' week, focal card, hero, macros, water, now, the rest, Recently eaten ' + JSON.stringify(first.order));
+      // v13e+: the hero, the macro rings, the week and water fold under More (rule 3: fold, don't delete); none is lost.
+      assert.equal(await page.evaluate(() => ['#week', '#left-line', '#macros', '#water12'].every(q => document.querySelector('#daily-more').contains(document.querySelector(q)))), true, name + ' the hero, rings, week and water sit under More');
+      assert.deepEqual(first.order, first.order.slice().sort((x, y) => x - y), name + ' photo, focal card, week, hero, macros, water, go-tos, Recently eaten ' + JSON.stringify(first.order));
       const header = await page.locator('.date-header').evaluate(e => e.getBoundingClientRect().height); assert.ok(header >= (safe ? 91 : 48));
       await page.locator('#left-line').tap(); assert.equal(await page.locator('#remaining-label').textContent(), 'Calories eaten'); await check('the hero, eaten'); await aa('the hero, eaten'); await page.waitForTimeout(420); await page.locator('#left-line').tap();
       await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await check('Today, scrolled'); await aa('Today, scrolled');
-      await page.waitForTimeout(420); await page.locator('#later-toggle').tap(); await check('Later today open'); await aa('Later today open');
-      await page.evaluate(() => scrollTo(0, document.body.scrollHeight)); await aa('Later today, bottom');
+      // v13e+: no Later today; More (open here) is the long view, and its last row clears the dock fade.
+      assert.equal(await page.locator('#later-toggle').count(), 0, 'no Later today');
       assert.equal(await page.evaluate(() => document.querySelector('.view:not([hidden])').getBoundingClientRect().bottom <= document.querySelector('.ch-dock-scrim').getBoundingClientRect().top), true, name + ' the last row clears the dock fade');
-      await page.waitForTimeout(420); await page.locator('#later-toggle').tap();
       await page.evaluate(() => CHADUX.navigate(-1)); await check('past date');
       assert.equal(await page.locator('.date-header .ch-datebar__title').evaluate(e => [...e.querySelectorAll('.ch-eyebrow,h1')].every(n => n.scrollWidth <= n.clientWidth + 1)), true, name + ' header text fits on a past day');
       await page.locator('#return-today').tap(); await page.evaluate(() => scrollTo(0, 0));
@@ -158,23 +160,21 @@ const shots = path.join(os.tmpdir(), 'chad-v12-qa');
       }
       await tab('today');
 
-      // One tap per action: a meal, water, a habit (Later today), a favourite.
+      // One tap per action: a meal and a favourite (v13h: the member's go-tos), water. No habits (Later today) in v13.
       await page.evaluate(() => { window.qaTaps = 0; document.addEventListener('click', () => window.qaTaps++, true); });
       const one = async (locator, verify, label) => { await page.waitForTimeout(420); await page.evaluate(() => window.qaTaps = 0); await locator.scrollIntoViewIfNeeded(); await locator.tap(); assert.equal(await page.evaluate(() => window.qaTaps), 1, name + ' one tap ' + label); assert.ok(await verify(await saved(page)), name + ' ' + label + ' saved'); };
-      await one(page.locator('#now [data-slot=L][data-tier=S]'), s => s.questsV5['2026-11-24'].picks.L === 'S', 'meal');
+      await one(page.locator('#goto12 [data-goto=d-lunch]'), s => s.entries.some(e => e.goto === 'd-lunch' && e.kcal === 715), 'meal');
       await one(page.locator('.water-row'), s => s.questsV5['2026-11-24'].water === .5, 'water');
-      await one(page.locator('#quick [data-fav=yopro-pouch]'), s => s.entries.some(e => e.fav === 'yopro-pouch'), 'YoPRO');
-      await page.waitForTimeout(420); await page.locator('#later-toggle').tap();
-      await one(page.locator('#later-more [data-quest=steps]'), s => s.questsV5['2026-11-24'].steps === true, 'steps');
+      await one(page.locator('#goto12 [data-goto=d-pouch]'), s => s.entries.some(e => e.goto === 'd-pouch'), 'YoPRO');
       await check('today with a logged meal and toast');
       // The Undo toast floats above the bar, inside the screen.
       const toast = await page.locator('#undo-toast').boundingBox(); assert.ok(toast && toast.y + toast.height <= dock.top - 4 && toast.x >= 8 && toast.x + toast.width <= width - 8, name + ' toast sits above the dock');
-      await page.evaluate(() => CHADUX.hideToast(true)); await page.waitForTimeout(420); await page.locator('#later-toggle').tap(); await page.evaluate(() => scrollTo(0, 0));
+      await page.evaluate(() => CHADUX.hideToast(true)); await page.waitForTimeout(420); await page.evaluate(() => scrollTo(0, 0));
       await check('today after lunch'); await aa('today after lunch');
 
       // The sheets, one at a time, each fitting the screen: the add-food sheet, the card, the camera in each mode, barcode,
       // a photo (Analysing…, ready, Fix with AI, an error), Describe it, Saved, a meal, a logged food.
-      await page.locator('#add-food').scrollIntoViewIfNeeded(); await page.waitForTimeout(420); await page.locator('#add-food').tap(); await page.locator('#builder-sheet').waitFor({ state: 'visible' });
+      await page.locator('#daily-add-food').scrollIntoViewIfNeeded(); await page.waitForTimeout(420); await page.locator('#daily-add-food').tap(); await page.locator('#builder-sheet').waitFor({ state: 'visible' });
       for (const food of ['chook', 'yopro', 'steak-mash']) { await page.locator(`#builder-chips [data-food=${food}]`).tap(); await page.waitForTimeout(60); }
       await page.evaluate(() => { document.getElementById('builder-undo').hidden = true; });
       await check('add-food sheet'); await aa('add-food sheet'); await sheetFits('builder-sheet', 'the add-food sheet');
@@ -191,7 +191,7 @@ const shots = path.join(os.tmpdir(), 'chad-v12-qa');
       await page.locator('#camera12-shutter').tap(); await page.locator('#scan-sheet').waitFor({ state: 'visible' }); await check('barcode digits'); await aa('barcode digits'); await sheetFits('scan-sheet', 'barcode');
       await page.locator('#scan-sheet [data-close=scan-sheet]').tap(); await page.locator('#builder-sheet').waitFor({ state: 'visible' }); await page.locator('#builder-sheet [data-close=builder-sheet]').tap(); await page.waitForTimeout(420);
       // A photo: the Analysing… row, then the card by itself; Fix with AI open; the bottom of the card.
-      proxy = 'slow'; await page.locator('#open-camera').tap(); await page.waitForFunction(() => document.getElementById('camera12-video').videoWidth > 0); await page.locator('#camera12-shutter').tap();
+      proxy = 'slow'; await page.evaluate(() => CHADScan12.open('food')); await page.waitForFunction(() => document.getElementById('camera12-video').videoWidth > 0); await page.locator('#camera12-shutter').tap();
       await page.waitForFunction(() => document.querySelector('#recent12 .ch-food.is-pending')); await page.locator('#recent12').scrollIntoViewIfNeeded(); await check('Analysing row'); await aa('Analysing row');
       await page.waitForFunction(() => document.getElementById('nutrition12').open && document.getElementById('nutrition12').dataset.state === 'ready', null, { timeout: 15000 });
       await check('the card, a photo'); await aa('the card, a photo'); await sheetFits('nutrition12', 'the card with a photo');
@@ -201,15 +201,16 @@ const shots = path.join(os.tmpdir(), 'chad-v12-qa');
       await page.evaluate(() => { const b = document.getElementById('nutrition12-body'); b.scrollTop = b.scrollHeight; }); await page.waitForTimeout(100); await check('the card, bottom'); await aa('the card, bottom');
       await page.locator('#n12-fix').tap(); await check('Fix with AI'); await aa('Fix with AI'); await page.locator('#n12-cancelfix').tap();
       await page.locator('#nutrition12-close').tap(); await page.waitForTimeout(420);
-      proxy = '401'; await page.locator('#open-camera').tap(); await page.waitForFunction(() => document.getElementById('camera12-video').videoWidth > 0); await page.locator('#camera12-shutter').tap();
+      proxy = '401'; await page.evaluate(() => CHADScan12.open('food')); await page.waitForFunction(() => document.getElementById('camera12-video').videoWidth > 0); await page.locator('#camera12-shutter').tap();
       await page.waitForFunction(() => document.getElementById('nutrition12').open && document.getElementById('nutrition12').dataset.state === 'error', null, { timeout: 15000 });
       await check('the card, an error'); await aa('the card, an error'); await sheetFits('nutrition12', 'the card with an error'); proxy = 'ok';
       await page.locator('#nutrition12-close').tap(); await page.waitForTimeout(420); await page.evaluate(() => scrollTo(0, document.getElementById('recent12').getBoundingClientRect().top + scrollY - 200)); await check('Recently eaten, drafts'); await aa('Recently eaten, drafts');
-      for (const [id, label] of [['camera12-describe', 'Describe it'], ['camera12-saved', 'Saved']]) { await page.locator('#open-camera').tap(); await page.locator('#' + id).tap(); await page.locator('#detail-sheet').waitFor({ state: 'visible' }); await check(label); await aa(label); await sheetFits('detail-sheet', label); await page.keyboard.press('Escape'); await page.waitForTimeout(420); }
+      for (const [id, label] of [['camera12-describe', 'Describe it'], ['camera12-saved', 'Saved']]) { await page.evaluate(() => CHADScan12.open('food')); await page.locator('#' + id).tap(); await page.locator('#detail-sheet').waitFor({ state: 'visible' }); await check(label); await aa(label); await sheetFits('detail-sheet', label); await page.keyboard.press('Escape'); await page.waitForTimeout(420); }
       await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(100);
-      await page.locator('#later-toggle').tap(); const dinner = page.locator('#later-more [data-slot=D][data-tier=S]'); await dinner.evaluate(e => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(420); const card = await dinner.boundingBox(); await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2); await page.mouse.down(); await page.clock.runFor(600); await page.mouse.up();
-      assert.equal(await page.locator('#detail-sheet').isVisible(), true); await check('meal sheet'); await aa('meal sheet'); await sheetFits('detail-sheet', 'the meal sheet'); await page.keyboard.press('Escape');
-      await page.waitForTimeout(420); await page.locator('#later-toggle').tap(); await page.waitForTimeout(420); await page.locator('#recent12 [data-entry]').first().scrollIntoViewIfNeeded(); await page.locator('#recent12 [data-entry]').first().tap(); await page.locator('#nutrition12').waitFor({ state: 'visible' }); assert.equal(await page.locator('dialog[open]').count(), 1, 'one sheet at a time'); await check('the card, a logged food'); await aa('the card, a logged food'); await page.keyboard.press('Escape');
+      // v13: a long press on a go-to opens its sheet (v12's meal sheet is gone with the meal cards).
+      const dinner = page.locator('#goto12 [data-goto=d-dinner]'); await dinner.evaluate(e => e.scrollIntoView({ block: 'center' })); await page.waitForTimeout(420); const card = await dinner.boundingBox(); await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2); await page.mouse.down(); await page.clock.runFor(600); await page.mouse.up();
+      assert.equal(await page.locator('#detail-sheet').isVisible(), true); await check('go-to sheet'); await aa('go-to sheet'); await sheetFits('detail-sheet', 'the go-to sheet'); await page.keyboard.press('Escape');
+      await page.waitForTimeout(420); await page.locator('#recent12 [data-entry]').first().scrollIntoViewIfNeeded(); await page.locator('#recent12 [data-entry]').first().tap(); await page.locator('#nutrition12').waitFor({ state: 'visible' }); assert.equal(await page.locator('dialog[open]').count(), 1, 'one sheet at a time'); await check('the card, a logged food'); await aa('the card, a logged food'); await page.keyboard.press('Escape');
       await page.waitForTimeout(420); await page.evaluate(() => scrollTo(0, 0));
 
       // Gym mode from the Gym tab: exercise, rest, finish.

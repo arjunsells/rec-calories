@@ -11,7 +11,7 @@ function journalFor(todayEntries) {
   const entries = [];
   for (let i = 1; i <= 5; i++) { const day = shift(TODAY, -i); entries.push({ id: 'syn-' + i, day, name: 'Test meal', kcal: 1700, protein: i % 2 ? 230 : 150, carbs: 120, fat: 40, at: day + 'T03:00:00.000Z', meal: 'Lunch', source: 'manual' }); }
   entries.push(...todayEntries);
-  return { schemaVersion: 5, journeyStartDate: '2026-10-08', target: 1900, proteinGoal: 220, carbsGoal: 150, fatGoal: 45, entries, weights13: { [shift(TODAY, -2)]: 90.4, [shift(TODAY, -1)]: 90.0 } };
+  return { schemaVersion: 5, journeyStartDate: '2026-10-08', target: 1900, proteinGoal: 220, carbsGoal: 150, fatGoal: 45, goto12: H.GOTO, entries, weights13: { [shift(TODAY, -2)]: 90.4, [shift(TODAY, -1)]: 90.0 } };
 }
 const ids = j => j.entries.map(e => e.id + ':' + e.kcal).join('|');
 
@@ -51,7 +51,10 @@ const undo = async page => { const b = page.getByRole('button', { name: /^Undo/ 
     await undo(page);
     const restored = await H.journal(page);
     ok('Undo restores entries exactly', JSON.stringify(restored.entries) === JSON.stringify(before.entries));
-    // Weight save + Undo.
+    // Weight save + Undo. v13h: weight + week live under the closed "More food and progress" fold; open it the way a user does.
+    const fold0 = await page.evaluate(() => { const d = document.getElementById('daily-more'), w = document.getElementById('t13-weight'); return { inMore: !!d && d.contains(w), closed: !!d && !d.open }; });
+    ok('weight row sits in the More fold, closed by default', fold0.inMore && fold0.closed, JSON.stringify(fold0));
+    await page.click('#daily-more > summary'); await page.waitForTimeout(150);
     const weightEmpty = await page.inputValue('#t13-weight');
     ok('weight empty today (no reuse of yesterday)', weightEmpty === '');
     await page.fill('#t13-weight', '89.6'); await page.click('.t13w__save'); await page.waitForTimeout(250); // synthetic test weight
@@ -121,6 +124,7 @@ const undo = async page => { const b = page.getByRole('button', { name: /^Undo/ 
     // 3) Dark screenshots (midday + late).
     ({ ctx, page, errors } = await open(browser, port, { scheme: 'dark', time: TODAY + 'T12:00:00+09:30', j: journalFor([]) }));
     await page.screenshot({ path: path.join(SHOTS, 'today-dark.png') });
+    await page.click('#daily-more > summary'); await page.waitForTimeout(150);
     await page.evaluate(() => scrollTo(0, document.getElementById('today13-more').getBoundingClientRect().top + scrollY - 200));
     await page.screenshot({ path: path.join(SHOTS, 'today-dark-below.png') });
     const overD = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);

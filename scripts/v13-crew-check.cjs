@@ -129,9 +129,13 @@ async function browserChecks() {
       await u.page.locator('.cw-join').tap();
       if (u === A) await u.page.screenshot({ path: SHOTS + '/crew-pick-light.png' });
       if (await u.page.locator(`.cw-pick [data-member=${u.p.id}]`).count()) await u.page.locator(`.cw-pick [data-member=${u.p.id}]`).tap();
-      await u.page.waitForFunction(() => JSON.parse(localStorage.getItem('chad.crew13.me') || 'null')?.status !== 'local');
+      // v13 Crew PIN: m2/m3 enter the 6-digit Crew PIN before joining (synthetic PIN; the dev store has no PIN check); m1 never sees it
+      const pinForm = await u.page.locator('#crew-pin').count();
+      assert.equal(pinForm, u.p.id === 'm1' ? 0 : 1, u.p.name + ': Crew PIN form only for non-owner members');
+      if (pinForm) { await u.page.locator('#crew-pin').fill('000000'); await u.page.locator('.cw-pin .cw-join').tap(); }
+      await u.page.waitForFunction(() => { const me = JSON.parse(localStorage.getItem('chad.crew13.me') || 'null'); return !!me && me.status !== 'local'; });
     }
-    assert.equal(await status(A), 'approved'); assert.equal(await status(D), 'pending'); assert.equal(await status(S), 'pending'); pass('browser: m1 owns, m2/m3 pending after Join');
+    assert.equal(await status(A), 'approved'); assert.equal(await status(D), 'pending'); assert.equal(await status(S), 'pending'); pass('browser: m1 owns, m2/m3 pending after Join + Crew PIN');
     await flush(A);
     await A.page.locator('.cw-approve').first().waitFor({ timeout: 5000 });
     await A.page.screenshot({ path: SHOTS + '/crew-approve-light.png' });

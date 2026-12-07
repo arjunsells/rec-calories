@@ -1,7 +1,7 @@
 // Standalone-like safe areas and initial visibility: never scroll/focus a control before measuring it.
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
-const { serve, launch, IPHONE, NOON } = require('./harness.cjs');
+const { serve, launch, IPHONE, NOON, openMore } = require('./harness.cjs');
 const baseline = process.argv.includes('--baseline');
 const old = new Map(baseline ? ['index.html', 'theme12.css', 'builder11.js', 'ux12.js'].map(p =>
   ['/' + p, execFileSync('git', ['show', 'e5e3b97:' + p], { encoding: 'utf8' })]) : []);
@@ -18,7 +18,7 @@ const old = new Map(baseline ? ['index.html', 'theme12.css', 'builder11.js', 'ux
       try {
         // v13: a returning member is already picked, so the first-run name picker (#onboard13) stays closed.
         await context.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });
-        const page = await context.newPage();
+        await openMore(context); const page = await context.newPage();
         await page.clock.install({ time: new Date(NOON) });
         await page.goto('http://127.0.0.1:8116/');
         await page.waitForFunction(() => window.CHADBuilder && window.CHADUX);
@@ -29,11 +29,10 @@ const old = new Map(baseline ? ['index.html', 'theme12.css', 'builder11.js', 'ux
           document.documentElement.style.setProperty('--ch-sar', '6px');
         });
         await page.evaluate(() => document.fonts.ready);
-        await page.locator('#later-toggle').tap();
+        // v13e+: Today has no Later today or meal cards, so Add food is the one way into the builder (no Custom buttons).
+        assert.equal(await page.locator('#later-toggle, [data-custom]').count(), 0, 'no Custom meal buttons on Today');
         for (const [label, selector, title] of [
-          ['Quick log + Food', '#add-food', 'Add food'],
-          ['meal + Custom', '[data-custom=L]', 'Custom lunch'],
-          ['snack + Custom', '[data-custom=P]', 'Custom snack']
+          ['Add food', '#daily-add-food', 'Add food']
         ]) {
           const name = `${width}x${height} ${colorScheme} ${label}`;
           try {

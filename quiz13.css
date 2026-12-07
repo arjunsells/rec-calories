@@ -49,7 +49,7 @@ html.q13-on .ch-app { visibility: hidden; }
 
 /* the one yellow */
 .q13__next { appearance: none; border: 0; width: 100%; min-height: 48px; margin-top: 24px; padding: 0 24px; border-radius: 13px;
-  background: #FCE424; color: #060606; box-shadow: var(--ch-accent-edge); font: 700 16px/20px var(--ch-font); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  background: var(--ch-accent); color: var(--ch-on-accent); box-shadow: var(--ch-accent-edge); font: 700 16px/20px var(--ch-font); cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .q13__next:active { filter: brightness(.94); }
 
 .q13__error { margin: 12px 0 0; padding: 12px 16px; border-radius: 12px; background: var(--ch-fill-2); color: var(--ch-text); font: 600 15px/20px var(--ch-font); }

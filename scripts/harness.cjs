@@ -43,6 +43,11 @@ function decodePNG(buffer) {
   }
   return { width, height, channels, data, at: (x, y) => { const i = (Math.round(y) * width + Math.round(x)) * channels; return [data[i], data[i + 1], data[i + 2], channels === 4 ? data[i + 3] : 255]; } };
 }
+// v13e+: Today folds the hero, the macro cards, water, the week strip, go-tos and View progress under "More food and
+// progress" (closed on every launch). Suites that check those open it on each load, as a member taps it open.
+const openMore = context => context.addInitScript(() => addEventListener('DOMContentLoaded', () => { const d = document.getElementById('daily-more'); if (d) d.open = true; }));
+// v13e+: Today is ready once the v13 focal card is drawn (the v12 "thing to do now" card is no longer shown).
+const READY = () => !!(window.CHADApp && document.getElementById('today13'));
 const saved = page => page.evaluate(() => JSON.parse(localStorage.getItem('rec-calories-v1')));
 const shellFiles = () => [...fs.readFileSync(path.join(root, 'sw.js'), 'utf8').match(/^const SHELL = (.+);$/m)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
-module.exports = { root, serve, launch, watch, saved, shellFiles, decodePNG, IPHONE, MIME, NOON: '2026-11-24T12:00:00+09:30', CACHE: 'rec-calories-shell-v13h', V8: '7ddd9ab', V9: '472da71', V10: '47c498e', V11: '566cc4e' };
+module.exports = { openMore, READY, root, serve, launch, watch, saved, shellFiles, decodePNG, IPHONE, MIME, NOON: '2026-11-24T12:00:00+09:30', CACHE: 'rec-calories-shell-v13h', V8: '7ddd9ab', V9: '472da71', V10: '47c498e', V11: '566cc4e' };

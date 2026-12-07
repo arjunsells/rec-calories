@@ -128,7 +128,7 @@
     const dots = [], kcals = [], weights = [];
     for (const d of days) {
       const list = s.entries.filter(e => e.day === d), logged = list.length > 0, t = app.totals(list);
-      const hit = logged && t.protein >= app.goals(d).proteinGoal - 0.5;   // same threshold as Crew (crewcore13 dayResult)
+      const pg = app.goals(d).proteinGoal, hit = logged && pg > 0 && t.protein >= pg - 0.5;   // same rule as Crew (crewcore13 dayResult); 0 = no targets that day
       dots.push({ d, logged, hit });
       if (logged) kcals.push(t.kcal);
       const w = s.weights13?.[d]; if (Number.isFinite(w)) weights.push(w);
@@ -142,8 +142,15 @@
     const app = A(), first = $('first'); if (!first) return;
     let card = $('today13');
     if (!card) { card = el('section', 't13'); card.id = 'today13'; card.setAttribute('aria-label', 'Next meal'); first.prepend(card); }
-    const configured = app.targetsReady(s);
-    $('first').classList.toggle('needs-targets', !configured);
+    const configured = app.targetsReady(s), dayReady = configured && app.targetsReady(s, key) !== false;
+    $('first').classList.toggle('needs-targets', !dayReady);
+    // A day from before this member set targets keeps no goal (so no Crew points): say so, never 'Protein hit'.
+    if (configured && !dayReady) {
+      const past = el('div', 't13__next');
+      past.append(el('b', 't13__name', 'No targets that day'), el('span', 't13__meta', 'Your macros start from the day you set them.'));
+      card.replaceChildren(past);
+      return;
+    }
     if (!configured) {
       const prompt = el('div', 't13__next');
       prompt.append(el('b', 't13__name', 'Set your macros'),

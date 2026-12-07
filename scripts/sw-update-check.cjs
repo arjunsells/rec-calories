@@ -2,7 +2,7 @@
 // Covers the first launch after a deploy (the v11 worker still answers from its cache), the upgrade itself, offline use,
 // and how v12 picks up the next release.
 const fs = require('node:fs'), path = require('node:path'), assert = require('node:assert/strict'), { execFileSync } = require('node:child_process');
-const { serve, launch, saved, shellFiles, root, MIME, CACHE, V11, NOON } = require('./harness.cjs');
+const { serve, launch, saved, shellFiles, root, MIME, CACHE, V11, NOON, openMore } = require('./harness.cjs');
 const oldFiles = new Map();
 const oldFile = file => { if (!oldFiles.has(file)) oldFiles.set(file, execFileSync('git', ['show', V11 + ':' + file], { cwd: root, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] })); return oldFiles.get(file); };
 const text = buffer => buffer.toString('utf8').split('\r\n').join('\n');
@@ -16,7 +16,10 @@ let phase = 'v11';        // v11 -> v12 (deploy) -> v13 -> v14 (pretend future r
 // cache name, the new worker installs with cache:'reload' into that new cache, and the old worker keeps answering with its
 // own copy until takeover, so the worst case is the old theme colour until the one automatic reload. The manifest is not a
 // script or style, so it can never mix old and new code. scripts/v13-upgrade-check.cjs covers the real v12i -> v13 path.
-const changedShared = new Set(['./scan9.js', './builder11.js', './manifest.webmanifest']);
+// v13h also updates game10.js (the journey streak counts logged days for a personal start) and plan11.js (no starter
+// meals) in place, and builder11.js again (Add food offers every saved meal). The same per-release cache rule keeps old
+// and new code apart.
+const changedShared = new Set(['./scan9.js', './builder11.js', './manifest.webmanifest', './game10.js', './plan11.js']);
 const oldShell = [...text(oldFile('sw.js')).match(/^const SHELL = (.+);$/m)[1].matchAll(/'([^']+)'/g)].map(m => m[1]), newShell = shellFiles();
 const page12 = [...fs.readFileSync(path.join(root, 'index.html'), 'utf8').matchAll(/<(?:script|link)[^>]+(?:src|href)="([^"]+)"/g)].map(m => m[1]);
 for (const url of page12.filter(u => oldShell.includes(u) && !changedShared.has(u) && /\.(js|css)$/.test(u))) assert.equal(text(fs.readFileSync(path.join(root, url))), text(oldFile(url.slice(2))), url + ' is cached by the v11 worker, so it must not change without a new name');
@@ -38,7 +41,8 @@ const handler = (pathname, res) => {
 (async () => {
   const server = await serve(8089, { handler }), browser = await launch();
   try {
-    const context = await browser.newContext(), page = await context.newPage(), errors = [];
+    const context = await browser.newContext(); await openMore(context);                // v13: Today's details sit under More
+    const page = await context.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.clock.install({ time: new Date(NOON) });
     await page.goto('http://127.0.0.1:8089/'); await page.evaluate(() => navigator.serviceWorker.ready); await page.waitForFunction(() => navigator.serviceWorker.controller);
@@ -67,7 +71,7 @@ const handler = (pathname, res) => {
     // 2. The v12 worker installs, takes over, removes the v11 cache, and the freshly opened page reloads once into v12.
     await page.evaluate(() => { window.qaOld = true; });
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
-    await page.waitForFunction(() => !window.qaOld && window.CHADScan12 && document.getElementById('now')?.dataset.now, null, { timeout: 20000 });
+    await page.waitForFunction(() => !window.qaOld && window.CHADScan12 && document.getElementById('today13'), null, { timeout: 20000 });
     await page.waitForFunction(async cache => (await caches.has(cache)) && !(await caches.has('rec-calories-shell-v11')), CACHE);
     assert.deepEqual(errors, [], 'no script errors through the upgrade');
     assert.equal(text(Buffer.from(await page.evaluate(async () => (await fetch('./scan9.js')).text()))), text(fs.readFileSync(path.join(root, 'scan9.js'))), 'v12d serves its updated estimator from the new cache');
@@ -85,7 +89,7 @@ const handler = (pathname, res) => {
     assert.equal(await page.locator('#journey-day').innerText(), 'Day 48');
     // v12: water is never the thing to do now (it has its own card all day), and the food list under the line (#entries)
     // gave way to Recently eaten (#recent12) and the hero's eaten view.
-    assert.deepEqual([await page.locator('#now').getAttribute('data-now'), await page.locator('#now').getAttribute('data-meal-slot')], ['meal', 'D'], 'noon, lunch in and the Pull done (v11): dinner is the thing to do now');
+    assert.equal(await page.locator('#now').isVisible(), false, 'v13e+: no Now card (the focal card leads Today)');
     assert.match(await page.locator('#water12-value').innerText(), /^0\.5\s*\/\s*4\.5 L$/, 'the v11 water, on its own card');
     assert.equal(await page.locator('#remaining').innerText(), String(1900 - 715 - 120).replace(/(\d)(\d{3})$/, '$1,$2'), 'the v11 lunch and coffee count'); assert.match(await page.locator('#remaining-label').innerText(), /^Calories left$/i);
     assert.deepEqual(await page.locator('#recent12 [data-entry]').evaluateAll(n => n.map(b => b.dataset.entry)), ['synthetic-v11-coffee', 'plan-2026-11-24-L'], 'v11 entries are in Recently eaten, newest first');
@@ -98,7 +102,7 @@ const handler = (pathname, res) => {
 
     // 3. Offline from the v12 cache: page, assets and data.
     await context.setOffline(true); await page.reload();
-    await page.waitForFunction(() => window.CHADIcons && window.CHADCharts && window.CHADMotion && window.CHADGym && window.CHADTrain && window.CHADFavourites && window.CHADScan12 && document.getElementById('now').dataset.now);
+    await page.waitForFunction(() => window.CHADIcons && window.CHADCharts && window.CHADMotion && window.CHADGym && window.CHADTrain && window.CHADFavourites && window.CHADScan12 && document.getElementById('today13'));
     assert.deepEqual(await saved(page), after);
     await page.locator('[data-view=history]').click(); assert.match(await page.locator('#workouts').innerText(), /Pull/, 'the v11 workout is in the history offline');
     await page.locator('[data-view=training]').click(); assert.equal(await page.locator('.is-today .exercise-row').first().locator('.ch-ex__set').innerText(), '9', 'the v11 set is last time for Pull-ups');
@@ -108,27 +112,29 @@ const handler = (pathname, res) => {
     await page.locator('[data-view=today]').click();
     await page.locator('#water12').click(); assert.equal((await saved(page)).questsV5['2026-11-24'].water, 1, 'the water card works offline'); assert.match(await page.locator('#undo-toast').innerText(), /500 mL water/);
     await page.locator('#undo-toast button').click(); assert.deepEqual(await saved(page), after);
-    await page.locator('#quick [data-fav=yopro-pouch]').click(); const pouch = (await saved(page)).entries.at(-1); assert.equal(pouch.fav, 'yopro-pouch', 'logging works offline');
+    // v13h: no Quick log; Add food logs one food as itself.
+    await page.waitForTimeout(450); await page.locator('#daily-add-food').click(); await page.locator('#builder-chips [data-food=yopro-pouch]').click(); await page.locator('#builder-log').click();
+    const pouch = (await saved(page)).entries.at(-1); assert.equal(pouch.name, 'YoPRO Perform pouch', 'logging works offline');
     assert.equal(await page.locator('#recent12 [data-entry]').first().getAttribute('data-entry'), pouch.id, 'on top of Recently eaten');
-    await page.locator('#undo-toast button').click(); assert.deepEqual(await saved(page), after);
+    await page.waitForTimeout(450); await page.locator('#undo-toast button').click(); assert.deepEqual(await saved(page), after);
     await context.setOffline(false);
 
     // 4. The next release: a newer worker takes over a freshly opened v12 page, which reloads itself once.
     await page.reload(); await page.waitForFunction(() => navigator.serviceWorker.controller && window.CHADQuest);
     await page.evaluate(() => { window.qaMarker = true; }); phase = 'v13';
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
-    await page.waitForFunction(() => !window.qaMarker && window.CHADQuest && document.getElementById('now').children.length, null, { timeout: 20000 });
+    await page.waitForFunction(() => !window.qaMarker && window.CHADQuest && document.getElementById('today13')?.children.length, null, { timeout: 20000 });
     assert.equal(await page.evaluate(() => caches.has('rec-calories-shell-v13-test')), true); assert.equal(await page.evaluate(cache => caches.has(cache), CACHE), false);
     assert.deepEqual(await saved(page), after);
     // 5. ...but never under the user's hands: with a sheet open it offers the update instead.
-    await page.evaluate(() => { window.qaMarker = true; }); await page.locator('#add-food').scrollIntoViewIfNeeded(); await page.locator('#add-food').click(); assert.equal(await page.locator('#builder-sheet').isVisible(), true); phase = 'v14';
+    await page.evaluate(() => { window.qaMarker = true; }); await page.waitForTimeout(450); await page.locator('#daily-add-food').scrollIntoViewIfNeeded(); await page.locator('#daily-add-food').click(); assert.equal(await page.locator('#builder-sheet').isVisible(), true); phase = 'v14';
     await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration()).update(); });
     await page.locator('#undo-toast').waitFor({ state: 'visible', timeout: 20000 });
     assert.match(await page.locator('#undo-toast').innerText(), /Update ready/); assert.equal(await page.evaluate(() => window.qaMarker), true); assert.equal(await page.locator('#builder-sheet').isVisible(), true);
     await page.keyboard.press('Escape'); await page.locator('#undo-toast button').click();
     await page.waitForFunction(() => !window.qaMarker && window.CHADQuest, null, { timeout: 20000 });
     assert.deepEqual(await saved(page), after); assert.deepEqual(errors, []);
-    console.log('PASS actual v11 to v12 upgrade: unchanged shared files verified against Git, scan9.js verified as original under v11 and updated under v12d with zero-setup routing, the v12 shell adds scan12/app12/quest12/ux12/theme12 and drops the v11 files, the v11 app stays whole until the v12 worker takes over, v11 cache removed, one reload into v12, v11 journal kept (lunch, water, habit, workout, saved meal, theme, other food, key) with only appVersion 12 and a byte-for-byte v11 backup, dinner on top with the v11 water on its own card, v11 food in Recently eaten and the eaten view, offline page/assets/data/history and logging (water card, Quick log, Undo), navigations from the shell; next-release path: one automatic reload on a fresh page, an "Update ready" toast when a sheet is open.');
+    console.log('PASS actual v11 to v12 upgrade: unchanged shared files verified against Git, scan9.js verified as original under v11 and updated under v12d with zero-setup routing, the v12 shell adds scan12/app12/quest12/ux12/theme12 and drops the v11 files, the v11 app stays whole until the v12 worker takes over, v11 cache removed, one reload into v12, v11 journal kept (lunch, water, habit, workout, saved meal, theme, other food, key) with only appVersion 12 and a byte-for-byte v11 backup, no Now card in v13, the v11 water on its own card, v11 food in Recently eaten and the eaten view, offline page/assets/data/history and logging (water card, Add food, Undo), navigations from the shell; next-release path: one automatic reload on a fresh page, an "Update ready" toast when a sheet is open.');
     await context.close();
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

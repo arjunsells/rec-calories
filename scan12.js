@@ -245,7 +245,7 @@
   };
   function setError(d) {
     const [title, text] = TROUBLE[d.errorKind] || ['The AI couldn’t finish that one', 'Retry, or search or describe it instead.'];
-    d.error = title; d.errorText = d.photoId ? text : text.replace(/Your photo is safe/, 'Your words are kept').replace('Retake the photo, or describe it instead.', 'Describe it again with more detail, or search for it.');
+    d.error = title; d.errorText = d.photoId ? text : text.replace(/Your photo is (?:safe|saved)/, 'Your words are kept').replace('Retake the photo, or describe it instead.', 'Describe it again with more detail, or search for it.');
   }
   // The note sent with a photo: the label instruction, a description, and for a correction what the card showed and
   // what is wrong. Never more than the 500 characters the proxy takes; the correction always fits.

@@ -5,10 +5,17 @@ const assert = require('node:assert/strict'), fs = require('node:fs'), vm = requ
 let NOW = Date.parse('2026-11-24T12:00:00+09:30'), block = 'midday';
 class Clock extends Date { constructor(...a) { super(...(a.length ? a : [NOW])); } static now() { return NOW; } }
 const load = (files, extra = {}) => { const ctx = { window: { CHADUX: { timeBlock: () => block } }, Intl, Date: Clock, Math, matchMedia: () => ({ addEventListener() {} }), ...extra }; vm.createContext(ctx); for (const f of files) vm.runInContext(fs.readFileSync(f, 'utf8'), ctx); return ctx; };
-const ctx = load(['game10.js', 'train10.js', 'quest12.js', 'plan11.js']); ctx.CHADPlan = ctx.window.CHADPlan;       // the screens read the plan as a global, as in the page
-const q = ctx.window.CHADQuest, plan = ctx.window.CHADPlan, T = ctx.CHADTrain, G = ctx.RECGame;
+const ctx = load(['game10.js', 'train10.js', 'quest12.js', 'plan11.js']);
 const plain = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
 const eq = (a, b, message) => assert.deepEqual(plain(a), plain(b), message);
+// v13h: the shipped plan starts clean (three empty slots, no favourites): every food log starts with what you add.
+eq(ctx.window.CHADPlan, [{ id: 'L', name: 'Lunch', choices: [] }, { id: 'D', name: 'Dinner', choices: [] }, { id: 'P', name: 'Snack', choices: [] }], 'the shipped plan: Lunch, Dinner, Snack, with no starter meals');
+eq(ctx.window.CHADFavourites, [], 'the shipped plan: no starter favourites');
+console.log('PASS clean start: plan11.js ships Lunch, Dinner and Snack with no starter meals and no favourites.');
+// The meal-plan maths below still serve journals and plans with meals in them: they run on the v12i plan as a fixture.
+vm.runInContext(fs.readFileSync(__dirname + '/fixtures13/plan11-v12i.js', 'utf8'), ctx);
+ctx.CHADPlan = ctx.window.CHADPlan;       // the screens read the plan as a global, as in the page
+const q = ctx.window.CHADQuest, plan = ctx.window.CHADPlan, T = ctx.CHADTrain, G = ctx.RECGame;
 
 /* ---- F. Meals (supersedes E): Lunch -> gym 4-6 pm -> Dinner -> an optional snack. No breakfast, no pre-gym meal ---- */
 eq(plan.map(s => [s.id, s.name]), [['L', 'Lunch'], ['D', 'Dinner'], ['P', 'Snack']], 'lunch, dinner, then the optional snack');
@@ -206,7 +213,7 @@ for (let round = 0; round < 12; round++) {
 }
 console.log('PASS v12 scoring (kept for the data, not shown) equals the shipped v9 on 12 random journals (days, weeks, stats apart from the journey streak and the badge-only ones).');
 
-/* ---- v11: the two one-tap favourites, and the same numbers in the add-food sheet ---- */
+/* ---- v11: the two one-tap favourites (the v12i fixture), and the same numbers in the add-food sheet ---- */
 const favs = ctx.window.CHADFavourites, builder = require('../builder11.js');
 eq(favs.map(f => [f.id, f.name, f.macros]), [['yopro-pouch', 'YoPRO Perform pouch', [120, 20.1, 6.8, 1.2]], ['gochi-noodle', 'Gochi noodle meal', [225, 31.8, 25.2, 2.6]]], 'YoPRO Perform pouch 120 / 20.1 / 6.8 / 1.2 and Gochi noodle meal 225 / 31.8 / 25.2 / 2.6, exactly');
 for (const f of favs) { const food = builder.FOODS.find(x => x.id === f.id); assert.ok(food, f.id + ' is a food in the add-food sheet too'); eq(food.per, f.macros, f.id + ': the same numbers there'); }

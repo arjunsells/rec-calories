@@ -1,5 +1,5 @@
 // Motion and feedback with animations ON (every other suite runs with reduced motion): haptics, the hero counting down
-// and its ring gliding, the logged card holding its place and the next thing to do rising into it, chip and water-card
+// and its ring gliding, a go-to row popping with its tick (v13: no Now card), go-to and water-card
 // pops, the hero flipping to "eaten", the toast, animated sheet close, drag-to-dismiss, the interactive day swipe and the
 // week strip, tabs (the pill under the tab), Gym mode (entrance, a set's pop, the rest ring running down, the next
 // exercise sliding in, the finish trophy, count-up and confetti), and the v12 photo flow (the camera fading in, the
@@ -7,41 +7,50 @@
 // Recently eaten). The rule under test: state changes immediately; motion decorates and always cleans up.
 // Synthetic data only: a canvas stands in for the camera and the proxy is stubbed in the browser.
 const assert = require('node:assert/strict');
-const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
+const { serve, launch, watch, saved, IPHONE, NOON, openMore } = require('./harness.cjs');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 (async () => {
   const server = await serve(8092), browser = await launch();
   try {
-    const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'no-preference' }), page = await context.newPage(), errors = watch(page);
+    const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'no-preference' });
+    await openMore(context); const page = await context.newPage(), errors = watch(page);
     await context.route('**/estimate', async route => { await sleep(1800); route.fulfill({ contentType: 'application/json', body: JSON.stringify({ name: 'Synthetic chicken plate', grams: 300, kcal: 600, protein_g: 60, carbs_g: 45, fat_g: 20, items: [] }) }); });
     await page.addInitScript(() => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d'); const draw = () => { g.fillStyle = '#6b5a48'; g.fillRect(0, 0, 640, 480); }; draw(); setInterval(draw, 100); Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => c.captureStream(10) } }); if (!sessionStorage.getItem('qa-proxy')) { sessionStorage.setItem('qa-proxy', '1'); localStorage.setItem('chad.aiProxyUrl', location.origin); localStorage.setItem('chad.aiProxyToken', 'synthetic-motion-token'); } });
     // v13: a blank phone first asks who it is for (#onboard13 hides the app); this suite is about motion, so it is m1's phone.
     await page.addInitScript(() => { if (!localStorage.getItem('chad.profile13')) localStorage.setItem('chad.profile13', JSON.stringify({ memberId: 'm1', at: '2026-12-01T00:00:00.000Z' })); });
     await page.addInitScript(() => { window.qaBuzz = []; Object.defineProperty(Navigator.prototype, 'vibrate', { configurable: true, value(pattern) { window.qaBuzz.push(pattern); return true; } }); });
     await page.clock.install({ time: new Date(NOON) });                                             // noon in Darwin: lunch is the thing to do
-    await page.goto('http://127.0.0.1:8092/'); await page.waitForFunction(() => window.CHADMotion && document.querySelector('#now .meal-pick'));
+    await page.goto('http://127.0.0.1:8092/'); await page.waitForFunction(() => window.CHADMotion && window.CHADApp);
+    // v13h ships no meal cards: the member's own go-to list (synthetic) is what logs a meal in one tap.
+    await page.evaluate(() => {
+      const s = JSON.parse(localStorage.getItem('rec-calories-v1') || 'null') || { schemaVersion: 5, target: 1900, proteinGoal: 220, carbsGoal: 150, fatGoal: 45, entries: [], questsV5: {} };
+      s.goto12 = { items: [
+        { id: 'm-lunch', name: "Nando's ½ PERi chicken", when: 'Lunch', meal: 'Lunch', kcal: 715, p: 108, c: 1.1, f: 30.8 },
+        { id: 'm-pouch', name: 'YoPRO Perform pouch', meal: 'Snacks', kcal: 120, p: 20.1, c: 6.8, f: 1.2 },
+        { id: 'm-noodle', name: 'Gochi noodle meal', meal: 'Snacks', kcal: 225, p: 31.8, c: 25.2, f: 2.6 }] };
+      localStorage.setItem('rec-calories-v1', JSON.stringify(s));
+    });
+    await page.reload(); await page.waitForFunction(() => window.CHADMotion && document.querySelector('#goto12 [data-goto=m-lunch]'));
     assert.equal(await page.evaluate(() => CHADMotion.reduced()), false);
     const cdp = await context.newCDPSession(page);
     const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
     const drag = async (points, pause = 24) => { await touch('touchStart', ...points[0]); for (const p of points.slice(1)) { await sleep(pause); await touch('touchMove', ...p); } };
     const settle = () => page.waitForFunction(() => !document.querySelector('.ch-page-ghost,.is-closing,.is-dragging,.just-on,.just-off,.is-entering,.ch-confetti') && document.getAnimations().every(a => a.animationName === 'ch-life' || a.animationName === 'ch-breathe' || a.animationName === 'ch-glow' || a.animationName === 'ch-shimmer' || a.animationName === 'ch-sweep' || a.playState !== 'running'), null, { timeout: 5000 });
     const today = await page.evaluate(() => CHADQuest.dayKey()), day = async () => (await saved(page)).questsV5?.[today] || {};
-    const later = async open => { if ((await page.locator('#later-toggle').getAttribute('aria-expanded') === 'true') !== open) { await page.locator('#later-toggle').scrollIntoViewIfNeeded(); await page.locator('#later-toggle').tap(); await sleep(450); } };
+    const goto = id => page.locator(`#goto12 [data-goto=${id}]`), logged = async id => (await saved(page)).entries.filter(e => e.day === today && e.goto === id).length;
 
-    // 1. One tap on lunch: saved at once; a haptic tick; the card pops and holds its place with its tick; the hero counts
-    //    down and its ring glides; a beat later the next thing to do (the gym session) rises into the same spot.
-    const card = page.locator('#now [data-slot=L][data-tier=S]');
+    // 1. One tap on the lunch go-to: saved at once; a haptic tick; the row pops with its tick; the hero counts down and its
+    //    ring glides. (v13: no Now card, so nothing rises into a top spot.)
+    const card = goto('m-lunch');
     await card.tap();
-    assert.equal((await day()).picks.L, 'S', 'the journal is written before anything animates');
+    assert.equal(await logged('m-lunch'), 1, 'the journal is written before anything animates');
     assert.ok((await page.evaluate(() => window.qaBuzz.length)) >= 1, 'haptic feedback fired');
-    const mid = await page.evaluate(() => ({ text: document.getElementById('remaining').textContent, pop: !!document.querySelector('.ch-opt.just-on'), toast: !document.getElementById('undo-toast').hidden, bar: getComputedStyle(document.querySelector('#kcal-dial .ch-dial__fill')).strokeDasharray }));
-    assert.equal(mid.pop, true, 'the tapped card pops'); assert.equal(mid.toast, true);
-    assert.equal(await page.locator('#now').getAttribute('data-meal-slot'), 'L', 'the logged meal holds its place for a beat'); assert.equal(await card.getAttribute('aria-pressed'), 'true', 'with its gold tick');
+    const mid = await page.evaluate(() => ({ text: document.getElementById('remaining').textContent, pop: !!document.querySelector('#goto12 .ch-goto__row.just-on'), toast: !document.getElementById('undo-toast').hidden, bar: getComputedStyle(document.querySelector('#kcal-dial .ch-dial__fill')).strokeDasharray }));
+    assert.equal(mid.pop, true, 'the tapped row pops'); assert.equal(mid.toast, true);
+    assert.equal(await card.getAttribute('aria-pressed'), 'true', 'with its tick'); assert.equal(await page.locator('#now').isVisible(), false, 'no Now card in v13');
     const seen = new Set([mid.text]); for (let i = 0; i < 8; i++) { await sleep(40); seen.add(await page.locator('#remaining').evaluate(e => e.textContent)); }
     assert.ok(seen.size >= 3, 'kcal left counts down: ' + [...seen].join(' '));
-    await page.waitForFunction(() => document.getElementById('now').dataset.now === 'session', null, { timeout: 2000 });
-    assert.equal(await page.locator('#now.is-arriving').count(), 1, 'the session rises into the top spot (water has its own card)');
     await settle();
     assert.equal(await page.locator('#remaining').evaluate(e => e.textContent), '1,185', 'and lands on the exact value');
     const ring = await page.locator('#kcal-dial .ch-dial__fill').evaluate(e => ({ now: getComputedStyle(e).strokeDasharray, glide: getComputedStyle(e).transitionProperty }));
@@ -51,14 +60,14 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     // 2. Undo from the toast: instant state, the toast leaves. A toast left alone goes after six seconds. Pops.
     const buzz = await page.evaluate(() => window.qaBuzz.length);
     await page.locator('#undo-toast button').tap();
-    assert.equal((await day()).picks?.L, undefined, 'Undo leaves no trace'); assert.ok(await page.evaluate(() => window.qaBuzz.length) > buzz);
+    assert.equal(await logged('m-lunch'), 0, 'Undo leaves no trace'); assert.ok(await page.evaluate(() => window.qaBuzz.length) > buzz);
     await page.locator('#undo-toast').waitFor({ state: 'hidden' }); await settle();
-    await sleep(450); await later(true);
-    await page.locator('#later-more [data-quest=sleep]').tap(); assert.equal(await page.locator('.quest-chip.just-on').count(), 1, 'the chip pops');
+    // v13e+: no habit chips (Later today is gone); a go-to row pops instead.
+    assert.equal(await page.locator('#later-more [data-quest], .quest-chip').count(), 0, 'no habit chips');
+    await sleep(450); await goto('m-pouch').tap(); assert.equal(await page.locator('#goto12 [data-goto=m-pouch].just-on').count(), 1, 'the row pops');
     await page.locator('#undo-toast').waitFor({ state: 'visible' }); const shown = Date.now();
     await page.locator('#undo-toast').waitFor({ state: 'hidden', timeout: 9000 }); assert.ok(Date.now() - shown > 5000, 'the Undo window stays open for about six seconds');
-    await page.locator('#later-more [data-quest=sleep]').tap(); assert.equal(await page.locator('.quest-chip.just-off').count(), 1); await page.evaluate(() => CHADUX.hideToast(true)); await settle();
-    await later(false);
+    await sleep(450); await goto('m-pouch').tap(); assert.equal(await logged('m-pouch'), 0, 'a second tap un-ticks'); await page.evaluate(() => CHADUX.hideToast(true)); await settle();
     // Water: one tap on the card; its + pops and the next pip fills.
     await sleep(450); await page.evaluate(() => scrollTo(0, 0)); await page.locator('#water12').tap();
     assert.equal(await page.locator('.ch-watercard.just-on').count(), 1, 'the water card pops'); assert.equal((await day()).water, .5); assert.equal(await page.locator('#water12 .ch-watercard__pips i.is-on').count(), 1);
@@ -73,20 +82,20 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
       const box = await page.locator('#builder-sheet').boundingBox();
       await page.touchscreen.tap(196, box.y / 2); // outside even when the sheet fills the safe visual viewport
     }]) {
-      await sleep(450); await page.locator('#add-food').scrollIntoViewIfNeeded(); await page.locator('#add-food').tap(); assert.equal(await page.locator('#builder-sheet').isVisible(), true); await sleep(520);
+      await sleep(450); await page.locator('#daily-add-food').scrollIntoViewIfNeeded(); await page.locator('#daily-add-food').tap(); assert.equal(await page.locator('#builder-sheet').isVisible(), true); await sleep(520);
       await dismiss();
       assert.equal(await page.locator('#builder-sheet').evaluate(d => d.open && d.classList.contains('is-closing')), true, 'closing is animated, not cut');
       await page.locator('#builder-sheet').waitFor({ state: 'hidden', timeout: 2000 });
       assert.equal(await page.locator('#builder-sheet').evaluate(d => d.className), 'ch-sheet ch-builder');
     }
     await sleep(450); await page.evaluate(() => scrollTo(0, 0)); await sleep(100);
-    await page.locator('#now [data-slot=L][data-tier=M]').tap(); assert.equal((await day()).picks.L, 'M', 'the page works right after'); await page.locator('#undo-toast button').tap();
+    await goto('m-lunch').scrollIntoViewIfNeeded(); await goto('m-lunch').tap(); assert.equal(await logged('m-lunch'), 1, 'the page works right after'); await page.locator('#undo-toast button').tap();
     await settle();
 
     // 4. Drag to dismiss: follows the finger, dims the backdrop less, closes past the threshold or on a flick.
     const sheet = page.locator('#detail-sheet');
-    const open = async () => {                                     // a long press on a lunch option opens its sheet
-      const target = page.locator('#now .meal-pick').first(); await target.evaluate(e => e.scrollIntoView({ block: 'center' })); await sleep(450);
+    const open = async () => {                                     // a long press on a go-to opens its edit sheet
+      const target = goto('m-lunch'); await target.evaluate(e => e.scrollIntoView({ block: 'center' })); await sleep(450);
       const box = await target.boundingBox();
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await sleep(650); await page.mouse.up();
       await sheet.waitFor({ state: 'visible' }); await sleep(560); return sheet.boundingBox();
@@ -105,15 +114,17 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await touch('touchEnd'); await sleep(700); assert.equal(await sheet.isVisible(), true);
     await touch('touchStart', 196, box.y + 10); await touch('touchMove', 196, box.y + 30); await touch('touchMove', 196, box.y + 70); await touch('touchEnd');
     await sheet.waitFor({ state: 'hidden', timeout: 2000 });
-    await page.setViewportSize({ width: 393, height: 320 }); box = await open();                    // short enough that the meal sheet scrolls
+    await page.setViewportSize({ width: 393, height: 320 }); box = await open();                    // short enough that the edit sheet scrolls
     const body = sheet.locator('.ch-sheet__body'), scrollable = await body.evaluate(b => b.scrollHeight >= b.clientHeight + 70);
     assert.equal(scrollable, true, 'the short screen makes the sheet content scroll');
     await body.evaluate(b => { b.scrollTop = 60; });
-    const inside = await body.boundingBox();
-    await drag([[196, inside.y + 60], [196, inside.y + 100], [196, inside.y + 160], [196, inside.y + 220]]); await touch('touchEnd'); await sleep(500);
+    // The edit sheet is a form: start each pull on a field's label words (a field never starts a drag).
+    const calm = () => body.evaluate(b => { const r = b.getBoundingClientRect(); const words = [...b.querySelectorAll('label > span')].map(e => e.getBoundingClientRect()).find(w => w.height && w.top > r.top + 4 && w.bottom < r.bottom - 4); return words ? Math.round(words.top + words.height / 2) : r.top + 60; });
+    let y0 = await calm();
+    await drag([[196, y0], [196, y0 + 40], [196, y0 + 100], [196, y0 + 160]]); await touch('touchEnd'); await sleep(500);
     assert.equal(await sheet.isVisible(), true, 'scrolled content scrolls instead of dismissing'); assert.equal(await sheet.evaluate(d => getComputedStyle(d).transform), 'none');
-    await body.evaluate(b => { b.scrollTop = 0; }); await sleep(100);
-    await drag([[196, inside.y + 60], [196, inside.y + 110], [196, inside.y + 200], [196, inside.y + 300]]); await touch('touchEnd');
+    await body.evaluate(b => { b.scrollTop = 0; }); await sleep(100); y0 = await calm();
+    await drag([[196, y0], [196, y0 + 30], [196, y0 + 70], [196, Math.min(y0 + 240, 316)]]); await touch('touchEnd');   // a pull past the threshold, on screen
     await sheet.waitFor({ state: 'hidden', timeout: 2000 });
     await page.setViewportSize({ width: 393, height: 852 }); await settle();
 
@@ -135,11 +146,13 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     await page.locator('#return-today').tap(); await settle();
 
     // 6. Tabs: the active pill slides, the incoming view rises; Settings lights no tab.
-    await page.locator('[data-view=history]').tap();
-    // v13: four tabs (Today, Gym, Crew, Progress), so Progress is the fourth (index 3).
-    assert.equal(await page.locator('.ch-tabbar').evaluate(e => e.style.getPropertyValue('--i')), '3'); assert.equal(await page.locator('#history.is-entering').count(), 1);
-    const pill = await page.locator('.ch-tabbar').evaluate(b => { const t = b.querySelector('[data-view=history]'); return { x: parseFloat(b.style.getPropertyValue('--pill-x')), w: parseFloat(b.style.getPropertyValue('--pill-w')), centre: t.offsetLeft + t.offsetWidth / 2 }; });
-    assert.ok(Math.abs(pill.x + pill.w / 2 - pill.centre) < 2, 'the pill sits under Progress, not under the +: ' + JSON.stringify(pill));
+    // v13: four tabs (Today, Gym, Crew, Coach); Gym is the second (index 1). Progress opens from Today (View progress).
+    await page.locator('.ch-tabbar [data-view=training]').tap();
+    assert.equal(await page.locator('.ch-tabbar').evaluate(e => e.style.getPropertyValue('--i')), '1'); assert.equal(await page.locator('#training.is-entering').count(), 1);
+    const pill = await page.locator('.ch-tabbar').evaluate(b => { const t = b.querySelector('[data-view=training]'); return { x: parseFloat(b.style.getPropertyValue('--pill-x')), w: parseFloat(b.style.getPropertyValue('--pill-w')), centre: t.offsetLeft + t.offsetWidth / 2 }; });
+    assert.ok(Math.abs(pill.x + pill.w / 2 - pill.centre) < 2, 'the pill sits under Gym, not under the +: ' + JSON.stringify(pill)); await settle();
+    await page.locator('[data-view=today]').tap(); await settle();
+    await page.locator('[data-view=history]').tap(); assert.equal(await page.locator('#history.is-entering').count(), 1, 'Progress rises in');
     assert.equal(await page.locator('#history canvas').count(), 3, 'three charts: calories, protein, water (weight only with weigh-ins)'); await settle();
     await page.locator('[data-view=today]').tap(); await settle();
     await page.locator('#open-settings').tap(); assert.equal(await page.locator('.ch-tabbar.is-none').count(), 1); assert.equal(await page.locator('#settings.is-entering').count(), 1); await settle();
@@ -171,7 +184,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
     // 8. A photo: the camera fades in, the shutter flashes, the Analysing… ring creeps towards done, the card slides up
     //    by itself, and Done sends the food rising into Recently eaten.
-    await page.locator('#open-camera').tap();
+    // v13: the dock's + is hidden; the live camera opens from Coach's Ask AI (the same CHADScan12.open('food') call).
+    await page.evaluate(() => CHADScan12.open('food'));
     assert.equal(await page.locator('#camera12').evaluate(d => d.classList.contains('is-opening') && getComputedStyle(d).animationName), 'ch-fade', 'the camera fades in');
     await page.waitForFunction(() => document.getElementById('camera12-video').videoWidth > 0); await settle();
     await page.locator('#camera12-shutter').tap(); assert.equal(await page.locator('#camera12.is-shot').count(), 1, 'the shutter flashes');
@@ -189,17 +203,17 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
     // 9. Preferences are honoured: haptics off means silence; reduced motion means no movement at all.
     await page.locator('#open-settings').tap(); await page.locator('#haptics-toggle').uncheck(); assert.equal((await saved(page)).haptics, false);
-    await page.locator('#close-settings').tap(); await page.evaluate(() => { window.qaBuzz.length = 0; }); await later(true);
-    await page.locator('#later-more [data-quest=steps]').tap(); assert.equal(await page.evaluate(() => window.qaBuzz.length), 0, 'no haptics when switched off');
-    await page.evaluate(() => CHADUX.hideToast(true)); await settle(); await later(false);
+    await page.locator('#close-settings').tap(); await page.evaluate(() => { window.qaBuzz.length = 0; }); await sleep(450);
+    await goto('m-noodle').scrollIntoViewIfNeeded(); await goto('m-noodle').tap(); assert.equal(await logged('m-noodle'), 1); assert.equal(await page.evaluate(() => window.qaBuzz.length), 0, 'no haptics when switched off');
+    await page.evaluate(() => CHADUX.hideToast(true)); await settle();
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.evaluate(() => scrollTo(0, 0)); await page.locator('#now [data-slot=L][data-tier=S]').tap();
-    const still = await page.evaluate(() => ({ animations: document.getAnimations().length, left: document.getElementById('remaining').textContent, expected: Math.round(1900 - JSON.parse(localStorage.getItem('rec-calories-v1')).entries.filter(e => e.day === CHADQuest.dayKey()).reduce((s, e) => s + e.kcal, 0)).toLocaleString(), now: document.getElementById('now').dataset.now }));
-    assert.equal(still.animations, 0); assert.equal(still.left, still.expected, 'numbers jump straight to the value'); assert.equal(still.now, 'meal', 'and the next thing (dinner: the gym is done) is there at once');
+    await sleep(450); await goto('m-lunch').scrollIntoViewIfNeeded(); await goto('m-lunch').tap();
+    const still = await page.evaluate(() => ({ animations: document.getAnimations().length, left: document.getElementById('remaining').textContent, expected: Math.round(1900 - JSON.parse(localStorage.getItem('rec-calories-v1')).entries.filter(e => e.day === CHADQuest.dayKey()).reduce((s, e) => s + e.kcal, 0)).toLocaleString() }));
+    assert.equal(still.animations, 0); assert.equal(still.left, still.expected, 'numbers jump straight to the value'); assert.equal(await goto('m-lunch').getAttribute('aria-pressed'), 'true', 'and the row is ticked at once');
     await page.keyboard.press('ArrowRight'); assert.equal(await page.locator('.ch-page-ghost').count(), 0);
-    await page.locator('#add-food').scrollIntoViewIfNeeded(); await page.locator('#add-food').tap(); await page.keyboard.press('Escape'); assert.equal(await page.locator('#builder-sheet').isVisible(), false, 'sheets close at once');
+    await page.locator('#daily-add-food').scrollIntoViewIfNeeded(); await page.locator('#daily-add-food').tap(); await page.keyboard.press('Escape'); assert.equal(await page.locator('#builder-sheet').isVisible(), false, 'sheets close at once');
     assert.deepEqual(errors, []);
-    console.log('PASS v12 motion: data-first taps with a haptic tick, the card pop and its gold tick held for a beat, the hero counting down and its rings gliding (stroke-dasharray), the session rising into the top spot; chip and water-card pops; the hero flipping to eaten and back; Undo toast in/out and a 6 s lifetime; animated close by button/Escape/backdrop; drag-to-dismiss with finger tracking, backdrop fade, threshold, flick, rubber band and scroll-first; the day swipe with tracking, release flip, ghost and clean-up, and the week strip; the tab pill under its tab (not the +), rising views, three charts, Settings lighting no tab; Gym mode entrance, set pop (no XP), the rest ring, slide-in, finish trophy, counting numbers, confetti and success buzz; the camera fading in, the shutter flash, the Analysing ring creeping and shimmering placeholders, the card sliding up, the logged food rising; haptics off is silent; reduced motion moves nothing.');
+    console.log('PASS v12 motion: data-first go-to taps with a haptic tick, the row pop and its tick, the hero counting down and its rings gliding (stroke-dasharray), no Now card (v13); go-to and water-card pops; the hero flipping to eaten and back; Undo toast in/out and a 6 s lifetime; animated close by button/Escape/backdrop; drag-to-dismiss with finger tracking, backdrop fade, threshold, flick, rubber band and scroll-first; the day swipe with tracking, release flip, ghost and clean-up, and the week strip; the tab pill under its tab (not the +), rising views, three charts, Settings lighting no tab; Gym mode entrance, set pop (no XP), the rest ring, slide-in, finish trophy, counting numbers, confetti and success buzz; the camera fading in, the shutter flash, the Analysing ring creeping and shimmering placeholders, the card sliding up, the logged food rising; haptics off is silent; reduced motion moves nothing.');
     await context.close();
   } finally { await browser.close(); server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

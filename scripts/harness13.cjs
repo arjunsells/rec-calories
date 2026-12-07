@@ -56,4 +56,15 @@ const journal = page => page.evaluate(() => JSON.parse(localStorage.getItem('rec
 const dayTotals = j => { const t = {}; for (const e of j.entries) { const d = t[e.day] ||= { kcal: 0, protein: 0, carbs: 0, fat: 0, n: 0 }; d.kcal += e.kcal; d.protein += e.protein; d.carbs += e.carbs || 0; d.fat += e.fat || 0; d.n++; } return t; };
 const cacheName = src => (String(src).match(/const CACHE = '([^']+)'/) || [])[1];
 const shot = (page, name) => { fs.mkdirSync(OUT, { recursive: true }); return page.screenshot({ path: path.join(OUT, name + '.png') }); };
-module.exports = { root, OUT, V12I, MIME, serve, freePort, launch, context, watch, seed, fakeTime, fixture, storage, journal, dayTotals, cacheName, gitFile, shot, NOW: '2026-12-07T12:00:00+09:30' };
+// v13h ships no starter go-tos (a food log starts with what you add). Suites that need a go-to list seed this synthetic
+// personal one: the same shape and numbers as the retired v12i list, under new ids, so gotoItems keeps every item.
+const GOTO = { items: [
+  { id: 'qa-lunch', name: '½ roast chicken + steam-veg bag', when: 'Lunch · 12–1 pm', meal: 'Lunch', kcal: 650, p: 75, c: 15, f: 32 },
+  { id: 'qa-pregym', name: 'Banana + protein milk', when: 'Pre-gym · 2:30 pm', meal: 'Snacks', kcal: 305, p: 31, c: 50, f: 3 },
+  { id: 'qa-steak', name: 'Rump steak 400 g', when: 'Dinner · 7:30 pm', meal: 'Dinner', kcal: 480, p: 88, c: 2, f: 12, group: 'dinner' },
+  { id: 'qa-chicken', name: '½ roast chicken', when: 'Dinner · 7:30 pm', meal: 'Dinner', kcal: 600, p: 70, c: 0, f: 34, group: 'dinner' },
+  { id: 'qa-tuna', name: '2 tuna cans (95 g) + microwave rice 125 g', when: 'Dinner · 7:30 pm', meal: 'Dinner', kcal: 420, p: 46, c: 42, f: 6, group: 'dinner' },
+  { id: 'qa-dessert', name: '2 YoPRO + ½ punnet raspberries', when: 'Dessert · 8:30–9 pm', meal: 'Snacks', kcal: 215, p: 31, c: 19, f: 2 },
+  { id: 'qa-bed', name: 'Protein milk', when: 'Bed', meal: 'Snacks', kcal: 200, p: 30, c: 15, f: 3, under: 220 }
+] };
+module.exports = { GOTO, root, OUT, V12I, MIME, serve, freePort, launch, context, watch, seed, fakeTime, fixture, storage, journal, dayTotals, cacheName, gitFile, shot, NOW: '2026-12-07T12:00:00+09:30' };

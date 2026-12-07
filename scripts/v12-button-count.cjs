@@ -14,7 +14,7 @@
 // Log). Synthetic data only: a canvas camera, a stubbed proxy, a generated image for v11's file picker.
 // node scripts/v12-button-count.cjs [--json]
 const path = require('node:path'), { execFileSync } = require('node:child_process');
-const { serve, launch, root, MIME, IPHONE, V11 } = require('./harness.cjs');
+const { serve, launch, root, MIME, IPHONE, V11, openMore } = require('./harness.cjs');
 const LIMIT = 9;
 const fromGit = commit => (pathname, res) => {
   if (pathname === '/estimate') return false;
@@ -25,13 +25,21 @@ const fromGit = commit => (pathname, res) => {
 };
 // The same journal for both. "Two meals logged": lunch and the snack "P" (the same ids in v11 and v12); a coffee;
 // 3.5 L of water; three habits.
-function seed(day) {
+// v13h ships an empty plan (no meal cards): the same v12i Strict lunch and snack, with their exact macros.
+const FIXED = { L: ["Nando's ½ PERi chicken", 715, 108, 1.1, 30.8], P: ['YoPRO × 2', 182.2, 30.4, 12.2, 1] };
+// The member's own go-to list (synthetic): what logs lunch and the two favourites in one tap on the working tree.
+const GOTO = { items: [
+  { id: 'b-lunch', name: "Nando's ½ PERi chicken", when: 'Lunch', meal: 'Lunch', kcal: 715, p: 108, c: 1.1, f: 30.8 },
+  { id: 'b-pouch', name: 'YoPRO Perform pouch', meal: 'Snacks', kcal: 120, p: 20.1, c: 6.8, f: 1.2 },
+  { id: 'b-noodle', name: 'Gochi noodle meal', meal: 'Snacks', kcal: 225, p: 31.8, c: 25.2, f: 2.6 }] };
+function seed([day, goto]) {
   const state = { schemaVersion: 5, journeyStartDate: '2026-10-08', target: 1900, proteinGoal: 220, carbsGoal: 150, fatGoal: 45, entries: [], questsV5: {} };
   if (day === 'logged') {
-    for (const id of ['L', 'P']) { const slot = CHADPlan.find(s => s.id === id), c = slot.choices[0]; state.entries.push({ id: 'plan-2026-11-24-' + id, day: '2026-11-24', name: c.title, kcal: c.macros[0], protein: c.macros[1], carbs: c.macros[2], fat: c.macros[3], meal: slot.name, source: 'plan', planSlot: id }); }
+    for (const id of ['L', 'P']) { const slot = CHADPlan.find(s => s.id === id), c = slot.choices[0] || { title: FIXED[id][0], macros: FIXED[id].slice(1) }; state.entries.push({ id: 'plan-2026-11-24-' + id, day: '2026-11-24', name: c.title, kcal: c.macros[0], protein: c.macros[1], carbs: c.macros[2], fat: c.macros[3], meal: slot.name, source: 'plan', planSlot: id }); }
     state.entries.push({ id: 'demo-coffee', day: '2026-11-24', name: 'Flat white', kcal: 120, protein: 8, carbs: 10, fat: 6, meal: 'Snacks', source: 'manual' });
     state.questsV5['2026-11-24'] = { picks: { L: 'S', P: 'S' }, water: 3.5, electrolyte: true, steps: true, sleep: true };
   }
+  if (goto) state.goto12 = goto;
   localStorage.setItem('rec-calories-v1', JSON.stringify(state));
   localStorage.setItem('chad.aiProxyUrl', location.origin); localStorage.setItem('chad.aiProxyToken', 'synthetic-count-token');
 }
@@ -56,14 +64,16 @@ const PLATE = { name: 'Synthetic chicken plate', grams: 300, kcal: 600, protein_
 (async () => {
   const servers = await Promise.all(VERSIONS.map(([, port, commit]) => serve(port, commit ? { handler: fromGit(commit) } : {}))), browser = await launch(), results = [], taps = {};
   try {
-    const open = async (port, day, time) => {
-      const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'reduce', serviceWorkers: 'block' }), page = await context.newPage();
+    // v13 folds Today's details under More (open here, as a member who opened it); the go-to list only for the tap counts.
+    const open = async (port, day, time, goto = null) => {
+      const context = await browser.newContext({ viewport: { width: 393, height: 852 }, ...IPHONE, reducedMotion: 'reduce', serviceWorkers: 'block' }); await openMore(context);
+      const page = await context.newPage();
       await context.route('**/estimate', async route => { await new Promise(r => setTimeout(r, 300)); route.fulfill({ contentType: 'application/json', body: JSON.stringify(PLATE) }); });
       // iPhone safe areas from the very first frame (as on a phone), before any script lays the page out; and a camera.
       await page.addInitScript(css => { const add = () => { const style = document.createElement('style'); style.textContent = css; document.documentElement.append(style); }; if (document.documentElement) add(); else new MutationObserver((m, o) => { if (document.documentElement) { o.disconnect(); add(); } }).observe(document, { childList: true }); }, ':root{--ch-sat:47px;--ch-sab:34px}');
       await page.addInitScript(() => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d'); const draw = () => { g.fillStyle = '#6b5a48'; g.fillRect(0, 0, 640, 480); }; draw(); setInterval(draw, 100); Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => c.captureStream(10) } }); });
       await page.clock.install({ time: new Date('2026-11-24T' + time + ':00+09:30') });
-      await page.goto(`http://127.0.0.1:${port}/`); await page.evaluate(seed, day); await page.reload();
+      await page.addInitScript(fixed => { window.FIXED = fixed; }, FIXED); await page.goto(`http://127.0.0.1:${port}/`); await page.evaluate(seed, [day, goto]); await page.reload();
       await page.evaluate(() => document.fonts.ready); await page.waitForTimeout(200);
       // A user's taps only (not a button opening the file picker on their behalf).
       await page.evaluate(() => { window.qaTaps = 0; document.addEventListener('click', e => { if (e.isTrusted) window.qaTaps++; }, true); });
@@ -80,11 +90,12 @@ const PLATE = { name: 'Synthetic chicken plate', grams: 300, kcal: 600, protein_
     for (const [version, port] of VERSIONS) {
       const t = taps[version] = {};
       // The usual lunch at noon: the pinned ½ chicken, one tap.
-      let { context, page } = await open(port, 'empty', '12:00');
+      // v11: the pinned card on top; the working tree (v13h): the member's lunch go-to.
+      let { context, page } = await open(port, 'empty', '12:00', GOTO);
       await page.evaluate(() => { window.qaTaps = 0; });
-      await tapped(page, page.locator('#now [data-slot=L][data-tier=S]'));
+      await tapped(page, page.locator(version === 'v11' ? '#now [data-slot=L][data-tier=S]' : '#goto12 [data-goto=b-lunch]'));
       const lunch = (await entries(page)).find(e => e.kcal === 715);
-      Object.assign(t, { lunch: await page.evaluate(() => window.qaTaps), lunchSaved: !!lunch && lunch.protein === 108 && (await today(page)).picks?.L === 'S' });
+      Object.assign(t, { lunch: await page.evaluate(() => window.qaTaps), lunchSaved: !!lunch && lunch.protein === 108 && (version === 'v11' ? (await today(page)).picks?.L === 'S' : lunch.goto === 'b-lunch') });
       await context.close();
       // Water, at each time of day: one tap, wherever it sits (v12: the water card, all day).
       t.water = {};
@@ -96,17 +107,20 @@ const PLATE = { name: 'Synthetic chicken plate', grams: 300, kcal: 600, protein_
         await context.close();
       }
       // One set in Gym mode (kg and reps filled in; a loaded move with no history needs its weight typed once).
+      // v11: Start on the session card; v13: Today has no session card, so the Gym tab's Start (not counted: the set is).
       ({ context, page } = await open(port, 'empty', '16:30'));
-      await tapped(page, page.locator('#now [data-gym-start]'));
+      if (version !== 'v11') await tapped(page, page.locator('[data-view=training]'));
+      await tapped(page, page.locator(version === 'v11' ? '#now [data-gym-start]' : '.is-today [data-gym-start]'));
       const fill = (await page.locator('#gym-kg').inputValue()) ? 0 : 1; if (fill) await page.locator('#gym-kg').fill('20');
       await page.evaluate(() => { window.qaTaps = 0; }); await tapped(page, page.locator('#gym-go'));
       Object.assign(t, { set: await page.evaluate(() => window.qaTaps), setTyped: fill, setSaved: (await today(page)).workout?.sets?.length === 1 });
       await context.close();
       // The two favourites: one tap each.
-      for (const [key, id, name, m] of [['yopro', 'yopro-pouch', 'YoPRO Perform pouch', [120, 20.1, 6.8, 1.2]], ['gochi', 'gochi-noodle', 'Gochi noodle meal', [225, 31.8, 25.2, 2.6]]]) {
-        ({ context, page } = await open(port, 'empty', '12:00'));
+      // v11: Quick log favourites; v13h: the member's go-tos.
+      for (const [key, id, name, m, mine] of [['yopro', 'yopro-pouch', 'YoPRO Perform pouch', [120, 20.1, 6.8, 1.2], 'b-pouch'], ['gochi', 'gochi-noodle', 'Gochi noodle meal', [225, 31.8, 25.2, 2.6], 'b-noodle']]) {
+        ({ context, page } = await open(port, 'empty', '12:00', GOTO));
         await page.evaluate(() => { window.qaTaps = 0; });
-        await tapped(page, page.locator(`#quick [data-fav="${id}"]`));
+        await tapped(page, page.locator(version === 'v11' ? `#quick [data-fav="${id}"]` : `#goto12 [data-goto="${mine}"]`));
         const e = (await entries(page)).find(x => x.name === name);
         Object.assign(t, { [key]: await page.evaluate(() => window.qaTaps), [key + 'Saved']: !!e && [e.kcal, e.protein, e.carbs, e.fat].join() === m.join() });
         await context.close();
@@ -115,16 +129,17 @@ const PLATE = { name: 'Synthetic chicken plate', grams: 300, kcal: 600, protein_
       // v11: + Food, Ask AI, the photo button (the system picker is not a tap in the app), Add to meal, Log.
       ({ context, page } = await open(port, 'empty', '12:00'));
       await page.evaluate(() => { window.qaTaps = 0; });
+      const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d'); g.fillStyle = '#806a50'; g.fillRect(0, 0, 800, 600); return c.toDataURL('image/jpeg').split(',')[1]; });
       if (version === 'v12') {
-        await tapped(page, page.locator('#open-camera')); await page.waitForFunction(() => document.getElementById('camera12-video').videoWidth > 0);
-        await tapped(page, page.locator('#camera12-shutter'));
+        // v13: Take food photo (the system camera is not a tap in the app), then Done on the card that opens by itself.
+        const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tapped(page, page.locator('#daily-food-photo'))]);
+        await chooser.setFiles({ name: 'synthetic.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(png, 'base64') });
         await page.waitForFunction(() => document.getElementById('nutrition12').open && document.getElementById('nutrition12').dataset.state === 'ready');
         await tapped(page, page.locator('#n12-done')); await page.waitForFunction(() => !document.getElementById('nutrition12').open);
       } else {
         await tapped(page, page.locator('#add-food')); await tapped(page, page.locator('#builder-ask-go'));
-        const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 600; const g = c.getContext('2d'); g.fillStyle = '#806a50'; g.fillRect(0, 0, 800, 600); return c.toDataURL('image/png').split(',')[1]; });
         const [chooser] = await Promise.all([page.waitForEvent('filechooser'), tapped(page, page.locator('#camera-button'))]);
-        await chooser.setFiles({ name: 'synthetic.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+        await chooser.setFiles({ name: 'synthetic.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(png, 'base64') });
         await page.locator('#confirm-sheet').waitFor({ state: 'visible' }); await tapped(page, page.locator('#confirm-log'));
         await page.locator('#builder-sheet').waitFor({ state: 'visible' }); await tapped(page, page.locator('#builder-log'));
       }
@@ -147,7 +162,7 @@ const PLATE = { name: 'Synthetic chicken plate', grams: 300, kcal: 600, protein_
   const t = taps.v12, o = taps.v11, water = w => Object.entries(w).map(([time, n]) => time + ' ' + n).join(', ');
   console.log(`Taps (v12): the usual lunch ${t.lunch} (v11 ${o.lunch}); 500 mL water ${water(t.water)} (v11 ${water(o.water)}); one set in Gym mode ${t.set} (v11 ${o.set}); YoPRO Perform pouch ${t.yopro} (v11 ${o.yopro}); Gochi noodle meal ${t.gochi} (v11 ${o.gochi}); a photo of food logged ${t.photo} (v11 ${o.photo}).`);
   for (const [v, x] of Object.entries(taps)) if (!x.lunchSaved || !x.waterSaved || !x.setSaved || !x.yoproSaved || !x.gochiSaved || !x.photoSaved) { console.error('FAIL a counted action did not save in ' + v + ': ' + JSON.stringify(x)); process.exitCode = 1; }
-  if (t.lunch !== 1 || Object.values(t.water).some(n => n !== 1) || t.set !== 1 || t.yopro !== 1 || t.gochi !== 1 || t.photo !== 3) { console.error('FAIL the usual lunch, water, a set, YoPRO and Gochi noodle must be one tap each, and a photo log three'); process.exitCode = 1; }
+  if (t.lunch !== 1 || Object.values(t.water).some(n => n !== 1) || t.set !== 1 || t.yopro !== 1 || t.gochi !== 1 || t.photo !== 2) { console.error('FAIL the usual lunch, water, a set, YoPRO and Gochi noodle must be one tap each, and a photo log two (v13: Take food photo, Done)'); process.exitCode = 1; }
   if (worse) { console.error('FAIL v12 has too many actions on its first screen'); process.exitCode = 1; }
-  else if (!process.exitCode) console.log(`PASS v12's first screen has fewer than ${LIMIT} action controls at all four times (navigation aside: the week strip, the tab bar with its +, the gear), and the usual lunch, water (any time), a set, YoPRO and Gochi noodle are one tap each; a photo of food is logged in three (+, shutter, Done).`);
+  else if (!process.exitCode) console.log(`PASS v12's first screen has fewer than ${LIMIT} action controls at all four times (navigation aside: the week strip, the tab bar with its +, the gear), and the usual lunch, water (any time), a set, YoPRO and Gochi noodle are one tap each (v13h: the member's go-tos); a photo of food is logged in two (Take food photo, Done).`);
 })().catch(e => { console.error(e); process.exitCode = 1; });
