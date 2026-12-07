@@ -5,6 +5,18 @@
   const C = window.CHADCrewCore;
   if (!C) return;
   const ENDPOINT = String(window.CHAD_CREW_ENDPOINT || '').replace(/\/$/, '');
+  const inviteKey = 'chad.crew13.ownerInvite';
+  const fragment = new URLSearchParams(location.hash.slice(1));
+  let ownerInvite = fragment.get('owner-invite') || '';
+  if (fragment.has('owner-invite')) {
+    fragment.delete('owner-invite');
+    history.replaceState(history.state, '', location.pathname + location.search + (fragment.size ? '#' + fragment : ''));
+  }
+  try {
+    if (ownerInvite) sessionStorage.setItem(inviteKey, ownerInvite);
+    else ownerInvite = sessionStorage.getItem(inviteKey) || '';
+  } catch (_) { /* The invite remains available in memory. */ }
+  let joining = false;
   const K = { me: 'chad.crew13.me', pushed: 'chad.crew13.pushed', outbox: 'chad.crew13.outbox', board: 'chad.crew13.board', synced: 'chad.crew13.synced', jwk: 'chad.crew13.jwk' };
   const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
   const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
@@ -106,13 +118,37 @@
 
   /* ---- join + approve ---- */
   async function join(memberId) {
-    const me = { memberId, status: ENDPOINT ? 'pending' : 'local' };
-    write(K.me, me); write(K.pushed, read(K.pushed, {}));
+    if (joining) return;
+    joining = true;
     choosing = false;
-    if (ENDPOINT) {
-      try { const r = await call('POST', '/join', { memberId }); me.status = r.device.status; me.owner = !!r.device.owner; write(K.me, me); }
-      catch (err) { online = !!err.status; }
-    }
+    const me = { memberId, status: 'local' };
+    try {
+      if (ENDPOINT) {
+        const claim = { memberId };
+        if (memberId === 'm1' && ownerInvite) claim.ownerInvite = ownerInvite;
+        const send = () => call('POST', '/join', claim);
+        let response;
+        try { response = await send(); }
+        catch (err) {
+          if (memberId !== 'm1' || err.message !== 'owner-invite-required') throw err;
+          const link = window.prompt('Paste your private Arjunsells owner link to activate Crew on this phone.');
+          if (!link) return;
+          const match = /(?:^|[#&])owner-invite=([a-f0-9]{64})(?:&|$)/i.exec(link.trim());
+          if (!match) throw new Error('invalid-invite');
+          claim.ownerInvite = match[1];
+          response = await send();
+        }
+        me.status = response.device.status;
+        me.owner = !!response.device.owner;
+        ownerInvite = '';
+        try { sessionStorage.removeItem(inviteKey); } catch (_) {}
+      }
+      write(K.me, me);
+    } catch (err) {
+      online = !!err.status;
+      msg('Could not join Crew. Check your connection or invite and try again.', true);
+      return;
+    } finally { joining = false; }
     computeMine(window.CHADApp ? CHADApp.state() : { entries: [] });
     paint();
     flush();
@@ -179,7 +215,7 @@
       wrap.append(sec);
     }
 
-    if (!me) {
+    if (!me || (ENDPOINT && me.status === 'local')) {
       if (choosing) {
         const pick = h('div', 'cw-pick');
         pick.append(h('p', 'cw-label', 'Who are you?'));
