@@ -4,7 +4,7 @@
 // Screens are drawn by quest12.js, Gym mode by gym11.js, the add-food sheet by builder11.js; navigation, sheets and
 // toasts live in ux12.js.
 (() => {
-  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13g', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
+  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13h', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
   const $ = id => document.getElementById(id);
   const M = () => window.CHADMotion;
   const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }), integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -17,6 +17,16 @@
   let journalFound = false, storageReadable = true, celebrationTimer, messageTimer, detailsOpen = false;
   let currentDay = dayKey(), observedToday = dayKey(), currentBlock, shownDay = null, turned = false;
   const selectedKey = () => CHADUX?.dateKey() || dayKey();
+  const targetsReady = (s = state) => !s.targetsPending13 && !(freshGuest() && !s.quiz13 && !s.goalLog13 && !s.customGoals);
+  function freshGuest() {
+    const member = window.CHADProfile13?.get()?.memberId;
+    return !!member && member !== 'm1';
+  }
+  function usePersonalDefaults() {
+    if (!freshGuest() || state.personalStart13) return;
+    const picked = state.quiz13 || (state.customGoals && (!state.plan13?.pinnedOn || state.goalLog13?.length > 2));
+    state = { ...state, personalStart13: true, targetsPending13: !picked };
+  }
   // The meal a plain entry is filed under (there is no breakfast in the plan): lunch until the gym window, then dinner.
   const defaultMeal = () => { const block = CHADUX?.timeBlock() || 'midday', hour = CHADUX?.hourNow() ?? 12; return block === 'morning' || block === 'midday' ? 'Lunch' : hour < 21 ? 'Dinner' : 'Snacks'; };
   const glyph = (name, size, fallback) => window.CHADIcons?.icon(name, size) || fallback || '';
@@ -158,22 +168,12 @@
       row.append(text, tick); list.append(row);
     }
   }
-  /* ---- Go-tos: the day's tick-off meal list, first in the meal area. The template recurs every day; a tick is an
-     ordinary entry for that day tagged with the go-to's id, so totals, Recently eaten and Undo work as for any food.
-     journal.goto12 exists only once the list is edited; until then the default below is used (journals stay as
-     they were). Items sharing a group are "pick one": logging one hides the others until it is un-ticked. ---- */
-  const GOTO_DEFAULT = [
-    { id: 'g-lunch', name: '½ Coles roast chicken + steam-veg bag', when: 'Lunch · 12–1 pm', meal: 'Lunch', kcal: 650, p: 75, c: 15, f: 32 },
-    { id: 'g-pregym', name: 'Banana + protein milk', when: 'Pre-gym · 2:30 pm', meal: 'Snacks', kcal: 305, p: 31, c: 50, f: 3 },
-    { id: 'g-steak', name: 'K-Roo sizzle steak 400 g', when: 'Dinner · 7:30 pm', meal: 'Dinner', kcal: 480, p: 88, c: 2, f: 12, group: 'dinner' },
-    { id: 'g-chicken', name: '½ Coles roast chicken', when: 'Dinner · 7:30 pm', meal: 'Dinner', kcal: 600, p: 70, c: 0, f: 34, group: 'dinner' },
-    { id: 'g-tuna', name: '2 tuna cans (95 g) + microwave rice 125 g', when: 'Dinner · 7:30 pm', meal: 'Dinner', kcal: 420, p: 46, c: 42, f: 6, group: 'dinner' },
-    { id: 'g-dessert', name: '2 YoPRO + ½ punnet raspberries', when: 'Dessert · 8:30–9 pm', meal: 'Snacks', kcal: 215, p: 31, c: 19, f: 2 },
-    { id: 'g-bed', name: 'Protein milk', when: 'Bed', meal: 'Snacks', kcal: 200, p: 30, c: 15, f: 3, under: 220 }
-  ];
+  // Old starter IDs can remain in historical food entries. They no longer seed today's list.
+  const STARTER_GO_TOS = new Set(['g-lunch', 'g-pregym', 'g-steak', 'g-chicken', 'g-tuna', 'g-dessert', 'g-bed']);
+  const personalFood = f => !/\b(?:kangaroo|k[ -]?roo)\b/i.test(f?.name || '');
   const GOTO_MEALS = ['Lunch', 'Dinner', 'Snacks', 'Breakfast'];
   const validGoto = g => g && typeof g === 'object' && !Array.isArray(g) && Array.isArray(g.items) && g.items.length <= 30 && new Set(g.items.map(i => i?.id)).size === g.items.length && g.items.every(i => i && typeof i.id === 'string' && typeof i.name === 'string' && i.name.trim() && i.name.length <= 80 && valid(i.kcal, 1, 50000) && valid(i.p, 0, 5000) && ['c', 'f'].every(k => i[k] === undefined || valid(i[k], 0, 5000)) && (i.when === undefined || (typeof i.when === 'string' && i.when.length <= 40)) && (i.meal === undefined || GOTO_MEALS.includes(i.meal)) && (i.group === undefined || typeof i.group === 'string') && (i.under === undefined || valid(i.under, 1, 5000)));
-  const gotoItems = s => (validGoto(s.goto12) ? s.goto12.items : GOTO_DEFAULT);
+  const gotoItems = s => validGoto(s.goto12) ? s.goto12.items.filter(f => !STARTER_GO_TOS.has(f.id) && personalFood(f)) : [];
   const gotoEntry = (s, key, id) => s.entries.find(e => e.day === key && e.goto === id);
   // The list as rows: a lone item, or a pick-one group of consecutive items.
   function gotoSlots(items) {
@@ -221,7 +221,7 @@
     up.disabled = index < 1;
     const remove = btn('Remove from go-tos', 'ch-link--danger', 'goto-edit-remove', () => { CHADUX.closeSheets(); setGoto(items.filter(i => i.id !== item.id), 'Go-to removed'); });
     const nodes = [form, saveB, up, remove];
-    if (state.goto12) nodes.push(btn('Reset to the default list', '', 'goto-edit-reset', () => { CHADUX.closeSheets(); const before = state.goto12; change({ label: 'Go-tos reset', kind: 'save', forward: s => assign(s, { goto12: undefined }), backward: s => assign(s, { goto12: before }) }); }));
+    if (state.goto12) nodes.push(btn('Clear go-tos', '', 'goto-edit-reset', () => { CHADUX.closeSheets(); const before = state.goto12; change({ label: 'Go-tos reset', kind: 'save', forward: s => assign(s, { goto12: undefined }), backward: s => assign(s, { goto12: before }) }); }));
     CHADUX.detail('Edit go-to', nodes);
   }
   function renderGoto() {
@@ -392,7 +392,7 @@
     if (!CHADUX.validDate(journeyStartDate)) return message('Choose a valid journey start date.', true);
     const v = goalIds.map(id => Number($(id).value));
     if (!valid(v[0], 1, 50000) || !v.slice(1).every(n => valid(n, 1, 5000))) return message('Check your goal numbers.', true);
-    const fields = { journeyStartDate, phaseMode: mode, target: v[0], proteinGoal: v[1], carbsGoal: v[2], fatGoal: v[3], customGoals: v, phaseMacros: ['cut', 'reset', 'bulk'].includes(mode) ? { ...state.phaseMacros, [mode]: v } : state.phaseMacros };
+    const fields = { targetsPending13: false, journeyStartDate, phaseMode: mode, target: v[0], proteinGoal: v[1], carbsGoal: v[2], fatGoal: v[3], customGoals: v, phaseMacros: ['cut', 'reset', 'bulk'].includes(mode) ? { ...state.phaseMacros, [mode]: v } : state.phaseMacros };
     const before = Object.fromEntries(Object.keys(fields).map(k => [k, state[k]]));
     if (Object.keys(fields).every(k => JSON.stringify(fields[k]) === JSON.stringify(before[k]))) return message('Settings saved.');
     datedGoals(fields, before);
@@ -418,7 +418,7 @@
   function setGoals(v, opts = {}) {
     v = Array.isArray(v) ? v.map(Number) : [];
     if (v.length !== 4 || !valid(v[0], 1, 50000) || !v.slice(1).every(n => valid(n, 1, 5000))) { message('Check your goal numbers.', true); return false; }
-    const fields = { phaseMode: 'custom', target: v[0], proteinGoal: v[1], carbsGoal: v[2], fatGoal: v[3], customGoals: v, ...(opts.extra || {}) };
+    const fields = { targetsPending13: false, phaseMode: 'custom', target: v[0], proteinGoal: v[1], carbsGoal: v[2], fatGoal: v[3], customGoals: v, ...(opts.extra || {}) };
     const before = Object.fromEntries(Object.keys(fields).map(k => [k, state[k]]));
     datedGoals(fields, before);
     return change({ label: opts.label || 'Targets saved', kind: 'save', toaster: opts.toaster, forward: s => assign(s, fields), backward: s => assign(s, before), after: fillGoals }) !== false;
@@ -756,7 +756,7 @@
   window.addEventListener('storage', e => { if (e.key === KEY || e.key === null) { state = defaults(); read(); render(); fillGoals(); } if ([RECScan.PROXY_KEY, RECScan.TOKEN_KEY, RECScan.KEY_KEY, null].includes(e.key)) aiStatus(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stopScanner(); else render(); });
   setInterval(() => { if (!document.hidden && !document.querySelector('dialog[open]') && (dayKey() !== observedToday || CHADUX?.timeBlock() !== currentBlock)) render(); }, 60000);
-  function fillGoals() { $('journey-start-date').value = CHADUX.validDate(state.journeyStartDate) ? state.journeyStartDate : CHADUX.defaultJourneyStart; $('phase').value = state.phaseMode || 'auto'; const g = { ...state, ...CHADQuest.goals(state, dayKey()) }; [g.target, g.proteinGoal, g.carbsGoal, g.fatGoal].forEach((v, i) => $(goalIds[i]).value = v); }
+  function fillGoals() { $('journey-start-date').value = CHADUX.validDate(state.journeyStartDate) ? state.journeyStartDate : CHADUX.defaultJourneyStart; $('phase').value = state.phaseMode || 'auto'; const g = { ...state, ...CHADQuest.goals(state, dayKey()) }; [g.target, g.proteinGoal, g.carbsGoal, g.fatGoal].forEach((v, i) => $(goalIds[i]).value = targetsReady() ? v : ''); }
   if (CHADUX) {
     Object.assign(CHADUX, { save, change, removeEntry, logAgain, openResult, aiRoute, goSetup, message, logFavourite, showView, defaultMeal, planFood, importBackup, journal: () => state, aiRejected: () => { aiRejected = true; aiStatus(); } });
     CHADUX.onFoodOpen = kind => {
@@ -766,11 +766,17 @@
   }
   CHADUX?.setup({ stopScanner, render });
   // v13 bridge: the new modules (today13, gym13, crew13, mirror13) read the journal and make reversible changes here.
-  window.CHADApp = { state: () => state, change, setGoals, setFields, save, render, totals, newId, defaultMeal, selectedKey, dayKey, assign, restoreAt, patchDay, shape, whole, message, showView, goals: key => CHADQuest.goals(state, key), gotoItems: () => gotoItems(state), logEntries, storageReadable: () => storageReadable };
+  window.CHADApp = { state: () => state, change, setGoals, setFields, save, render, totals, newId, defaultMeal, selectedKey, dayKey, assign, restoreAt, patchDay, shape, whole, message, showView, goals: key => CHADQuest.goals(state, key), gotoItems: () => gotoItems(state), logEntries, storageReadable: () => storageReadable, targetsReady, personalFood };
   read();
+  usePersonalDefaults();
+  document.addEventListener('chad:profile', () => {
+    usePersonalDefaults();
+    if (storageReadable) save(state);
+    render(); fillGoals();
+  });
   // v13 legacy pin (plan13.js), once, in the same step as the read: before anything is drawn or saved, so the save below
   // writes it with appVersion and every later open finds plan13 and leaves the journal byte for byte as it was.
-  if (storageReadable) { try { const pinned = window.CHADPlan13?.pin?.(state, dayKey(), { existing: journalFound }); if (pinned) state = pinned; } catch (err) { console.error('plan13 pin', err); } }
+  if (storageReadable && !freshGuest()) { try { const pinned = window.CHADPlan13?.pin?.(state, dayKey(), { existing: journalFound }); if (pinned) state = pinned; } catch (err) { console.error('plan13 pin', err); } }
   render(); fillGoals(); aiStatus(); if (storageReadable) save(state);
   window.CHADGym?.resume();                                        // a workout left open comes straight back
   // A setup link may open the app, or arrive in a tab that is already open. It is wiped from the address bar before

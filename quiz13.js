@@ -165,7 +165,7 @@
       d.path = 'enter';
       const { card, body } = frame('enter', null, 'Enter your targets', 'Your daily numbers. They apply from today.');
       const g = window.CHADApp?.goals?.(today()) || {};
-      targetFields(card, d.enter || { kcal: g.target, protein: g.proteinGoal, carbs: g.carbsGoal, fat: g.fatGoal });
+      targetFields(card, d.enter || (window.CHADApp?.targetsReady() ? { kcal: g.target, protein: g.proteinGoal, carbs: g.carbsGoal, fat: g.fatGoal } : null));
       body.append(button('q13__next', 'Save targets', () => saveTargets('enter')));
     },
     about() {

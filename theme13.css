@@ -194,3 +194,6 @@ main,.ch-view,.ch-view > *{ min-width:0 }
 .daily-food-actions{ grid-template-columns:1.25fr 1fr .8fr; gap:6px }
 .daily-food-actions button{ padding-inline:6px; font-size:13px; line-height:16px }
 #checkin13 .ci13__pacts{ flex-wrap:wrap }
+
+.needs-targets #left-line,.needs-targets #macros{ display:none }
+.ch-chip--streak.is-zero .ch-icon{ color:var(--ch-muted); fill:none }

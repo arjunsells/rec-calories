@@ -133,7 +133,7 @@
     const out = [], seen = new Set();
     const push = f => {
       f.c = Number.isFinite(f.c) ? f.c : 0; f.f = Number.isFinite(f.f) ? f.f : 0;
-      if (!validFood(f)) return;
+      if (!validFood(f) || !A().personalFood(f)) return;
       const key = f.name.trim().toLowerCase() + '|' + Math.round(f.kcal);
       if (seen.has(key)) return;
       seen.add(key); f.nameT = new Set(tok(f.name)); f.allT = new Set([...f.nameT, ...tok(f.words || '')]); out.push(f);
@@ -219,6 +219,7 @@
     return { t, g, pLeft: Math.max(0, g.proteinGoal - t.protein), kLeft: g.target - t.kcal };
   }
   function todayLine() {
+    if (!A().targetsReady()) return 'Set your macros on Today to see what’s left.';
     const n = numbers();
     return 'Today: ' + (n.pLeft <= 0.5 ? 'protein hit' : whole(n.pLeft) + ' g protein left') + ' · ' + whole(Math.abs(n.kLeft)) + ' kcal ' + (n.kLeft >= 0 ? 'left' : 'over') + '.';
   }
@@ -764,6 +765,7 @@
 
   /* ---------- 5) questions about your own data ---------- */
   function readIntent(t) {
+    if (!A().targetsReady() && /\b(targets?|goals?|left|remaining|what should i eat)\b/.test(t)) { say('Set your own macros on Today first.'); return true; }
     if (/\bwhat (should|can|do) i (eat|have)\b|\beat next\b|\bnext meal\b|\bwhat(?:'s| is) next\b/.test(t)) return nextFood();
     if (/\bwhat (did )?i (eat|ate|have|had)\b|\bwhat i (ate|had)\b|\bwhat have i (eaten|had)\b/.test(t)) return ate(t);
     if (/\b(what(?:'s| is)?|anything)\b.*\bplanned\b|\bmy plan(s)? for\b|^\s*show (me )?my plan(s|ned)?\b/.test(t)) return plannedRead(t);
@@ -996,7 +998,7 @@
   function paintChips() {
     if (!chipsBox) return;
     const list = SUGGEST.map(([label, q]) => button(label, 'c13__chip', () => handle(q)));
-    if (aiOn()) {
+    if (aiOn() && A()?.targetsReady()) {
       const b = button('Add my numbers', 'c13__chip c13__chip--add', () => { input.value = numbersText() + input.value; grow(); input.focus(); input.setSelectionRange(input.value.length, input.value.length); });
       b.id = 'coach13-numbers'; list.push(b);
     }

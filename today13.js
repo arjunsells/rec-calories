@@ -87,10 +87,7 @@
   function topUpFoods(s) {
     const out = [];
     for (const i of A().gotoItems()) if (isTopUp(i.name)) out.push({ name: i.name, kcal: i.kcal, p: i.p, c: i.c || 0, f: i.f || 0, meal: i.meal });
-    const B = root.CHADBuilder;
-    for (const f of (B && B.FOODS) || []) if (f.unit === 'item' && Array.isArray(f.per) && isTopUp(f.name)) out.push({ name: f.name, kcal: f.per[0], p: f.per[1], c: f.per[2], f: f.per[3] });
-    for (const f of root.CHADFavourites || []) if (Array.isArray(f.macros) && isTopUp(f.name)) out.push({ name: f.name, kcal: f.macros[0], p: f.macros[1], c: f.macros[2], f: f.macros[3] });
-    for (const f of s.savedFoods12 || []) if (f && isTopUp(f.name || '')) { const p = f.protein ?? f.p; if (Number.isFinite(f.kcal) && Number.isFinite(p)) out.push({ name: f.name, kcal: f.kcal, p, c: f.carbs ?? f.c ?? 0, f: f.fat ?? f.f ?? 0 }); }
+    for (const f of s.savedFoods12 || []) if (f && A().personalFood(f) && isTopUp(f.name || '')) { const p = f.protein ?? f.p; if (Number.isFinite(f.kcal) && Number.isFinite(p)) out.push({ name: f.name, kcal: f.kcal, p, c: f.carbs ?? f.c ?? 0, f: f.fat ?? f.f ?? 0 }); }
     return out;
   }
 
@@ -145,6 +142,16 @@
     const app = A(), first = $('first'); if (!first) return;
     let card = $('today13');
     if (!card) { card = el('section', 't13'); card.id = 'today13'; card.setAttribute('aria-label', 'Next meal'); first.prepend(card); }
+    const configured = app.targetsReady(s);
+    $('first').classList.toggle('needs-targets', !configured);
+    if (!configured) {
+      const prompt = el('div', 't13__next');
+      prompt.append(el('b', 't13__name', 'Set your macros'),
+        el('span', 't13__meta', 'Enter your own targets or get a suggestion.'),
+        button('t13__log', 'Set targets', () => window.CHADQuiz13.open('settings')));
+      card.replaceChildren(prompt);
+      return;
+    }
     const isToday = key === app.dayKey();
     const t = app.totals(s.entries.filter(e => e.day === key)), goal = app.goals(key);
     const pLeft = Math.max(0, goal.proteinGoal - t.protein), kLeft = goal.target - t.kcal, hit = pLeft <= 0.5;
@@ -173,7 +180,7 @@
         if (combo.note) box.append(el('span', 't13__trade', combo.note));
         box.append(button('t13__log', 'Log top-up', () => logCombo(combo, key)));
         box.dataset.kind = 'topup';
-      } else { box.append(el('span', 't13__eyebrow', 'Next'), el('b', 't13__name', 'Add a protein food')); box.dataset.kind = 'none'; }
+      } else { box.append(el('span', 't13__eyebrow', 'Next'), el('b', 't13__name', 'Ready to log'), el('span', 't13__meta', 'Your food log starts with what you add.')); box.dataset.kind = 'none'; }
     } else { box.append(el('span', 't13__eyebrow', 'Next'), el('b', 't13__name', 'Protein goal reached')); box.dataset.kind = 'done'; }
     nodes.push(box);
     if (photoDay(s, key)) nodes.push(el('p', 't13__quiet', 'Progress photo day'));

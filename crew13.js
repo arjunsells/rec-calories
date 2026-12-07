@@ -71,7 +71,7 @@
 
   /* ---- results from my own journal -> outbox (state-based, idempotent) ---- */
   function computeMine(state) {
-    const app = window.CHADApp, goals = app && app.goals ? app.goals : () => ({ proteinGoal: state.proteinGoal || 0 });
+    const app = window.CHADApp, goals = app && app.goals ? key => app.targetsReady?.(state) === false ? { proteinGoal: 0 } : app.goals(key) : () => ({ proteinGoal: state.proteinGoal || 0 });
     mine = C.results(state, today(), goals);
     const me = read(K.me, null);
     if (!me) return;

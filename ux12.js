@@ -297,7 +297,7 @@
     const relative = isToday ? 'Today' : key === CHADQuest.shift(today, -1) ? 'Yesterday' : key === CHADQuest.shift(today, 1) ? 'Tomorrow' : '';
     // "Yesterday" and "Tomorrow" already say which day it is; the short form keeps the line inside a 375px header.
     const label = darwin(key, { ...(relative && !isToday ? {} : { weekday: 'short' }), day: 'numeric', month: 'short', ...(key.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) }).replace(/,/g, '');
-    $('journey-day').innerHTML = 'Day <b>' + journeyDay(key, state.journeyStartDate) + '</b>';
+    $('journey-day').innerHTML = 'Day <b>' + (state.personalStart13 ? RECGame.journey(state, key).streak : journeyDay(key, state.journeyStartDate)) + '</b>';
     $('day-title').textContent = relative; $('date-label').textContent = label;
     $('training-day-title').textContent = relative; $('training-date-label').textContent = label;
     $('return-today').hidden = $('training-today').hidden = isToday;

@@ -241,9 +241,10 @@
   function render(state, actions) {
     current = state; api = actions;
     const key = activeKey(), today = dayKey(), d = daily(state, key), s = stats(state, today), water = waterStreak(state, today);
+    $('home-streak').classList.toggle('is-zero', s.streak === 0);
     $('home-streak').innerHTML = icon('flame', 18) + '<b class="ch-px">' + s.streak + '</b>'; $('home-streak').setAttribute('aria-label', s.streak + ' day streak'); $('home-streak').setAttribute('role', 'img');
     $('streak-count').textContent = s.streak;
-    $('streak').textContent = s.since ? 'Since ' + dayMonth(s.since) : 'Day 1 ' + dayMonth(RECGame.journey(state, today).start);
+    $('streak').textContent = s.since ? 'Since ' + dayMonth(s.since) : state.personalStart13 ? 'Log your first meal to start' : 'Day 1 ' + dayMonth(RECGame.journey(state, today).start);
     $('water-streak').textContent = water;
     $('water-streak-s').textContent = 'Best ' + Math.max(water, s.maxW) + (Math.max(water, s.maxW) === 1 ? ' day' : ' days');
     if (key === today) milestone(s.streak, today);
@@ -284,17 +285,10 @@
     return { id };
   }
   function renderToday(state, key, d) {
-    const s = CHADTrain.plan(key), now = nowFor(state, d, key, s), box = $('now'), id = now.id === 'meal' ? now.slot.id : now.id;
-    const arriving = lastNow && lastNow.key === key && lastNow.id !== id;
-    box.className = 'ch-now ch-now--' + now.id + (arriving ? ' is-arriving' : '');
-    box.dataset.now = now.id; if (now.slot) box.dataset.mealSlot = now.slot.id; else delete box.dataset.mealSlot;
-    box.replaceChildren(...(now.id === 'meal' ? nowMeal(state, now.slot, d, key) : now.id === 'water' ? nowWater(d, key) : now.id === 'session' ? nowSession(state, key, d, s) : now.id === 'wrap' ? nowWrap(state, key, d) : nowDone(state, key, d)));
+    const now = $('now');
+    now.hidden = true;
     $('water-slot')?.replaceChildren(waterCard(d, key));
-    const after = [];
-    if (now.id === 'meal') after.push(otherRow(state, now.slot, d, key));
-    after.push(laterBlock(state, key, d, s, now), quickBlock(state, key));
-    $('after-now').replaceChildren(...after.filter(Boolean));
-    lastNow = { key, id };
+    $('after-now').replaceChildren();
   }
   const head = (eyebrow, title, meta) => { const h = el('div', 'ch-now__head'), t = el('h2', 'ch-now__title', title); t.id = 'now-title'; h.append(el('p', 'ch-eyebrow ch-now__eyebrow', eyebrow), t); if (meta) h.append(el('p', 'ch-now__meta', meta)); return h; };
   const logged = (state, slot, d, key) => {

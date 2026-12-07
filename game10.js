@@ -15,6 +15,18 @@
   function previousDay(key) { return addDays(key, -1); }
   // The journey streak on `today`: { streak, longest, start, since, missed }.
   function journey(state, today) {
+    if (state?.personalStart13 && validDate(today)) {
+      const days = [...new Set((state.entries || []).map(e => e.day))].filter(day => validDate(day) && day <= today).sort();
+      let run = 0, longest = 0, previous = null, since = null;
+      for (const day of days) {
+        if (previous && day === addDays(previous, 1)) run++;
+        else { run = 1; since = day; }
+        longest = Math.max(longest, run);
+        previous = day;
+      }
+      const streak = previous === today || previous === previousDay(today) ? run : 0;
+      return { streak, longest, start: days[0] || today, since: streak ? since : null, missed: [] };
+    }
     const start = validDate(state?.journeyStartDate) ? state.journeyStartDate : START;
     if (!validDate(today) || today < start) return { streak: 0, longest: 0, start, since: null, missed: [] };
     const q = state?.questsV5 || {}, missed = Object.keys(q).filter(k => k >= start && k <= today && q[k]?.missed === true).sort();

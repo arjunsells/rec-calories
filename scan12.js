@@ -339,7 +339,7 @@
   }
   // Saved: your bookmarked foods, then the built-in favourites. A tap opens the card (Done logs it).
   function saved() {
-    const list = el('div', 'ch-saved'), mine = U().journal().savedFoods12 || [];
+    const list = el('div', 'ch-saved'), mine = (U().journal().savedFoods12 || []).filter(window.CHADApp.personalFood);
     const row = (f, macros) => {
       const b = button('', () => { chose(); openResult({ name: f.name, kcal: macros[0], protein: macros[1], carbs: macros[2], fat: macros[3], grams: f.grams || null, portion: f.portion || '' }, 'favourite', { add: context?.add }); }, 'ch-saved__row');
       b.append(el('b', '', f.name), el('small', '', `${whole(macros[0])} kcal · P ${round(macros[1])} · C ${round(macros[2])} · F ${round(macros[3])} g`));
