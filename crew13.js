@@ -265,6 +265,27 @@
       try { await call('POST', '/photo', { day, status: photo.status, score: photo.score, method: photo.method, category: photo.category, ver: Date.now() }); flush(); return true; } catch (err) { return false; }
     },
     board() { return lastBoard ? Object.assign({}, lastBoard, { rows: boardRows() }) : { rows: boardRows() }; },
+    // Coach (v13b): the ONLY coach network call. Signed like every Crew request; sends exactly {messages} (text turns the
+    // member chose to send after opting in) and nothing from the journal. Resolves {reply}; rejects with err.code in
+    // off | not-joined | not-approved | bad-request | offline | not-deployed | not-allowed | busy | server | empty.
+    async coach(messages) {
+      const fail = (code, status) => { const e = new Error(code); e.code = code; if (status) e.status = status; return e; };
+      if (!ENDPOINT) throw fail('off');
+      const m = read(K.me, null);
+      if (!m) throw fail('not-joined');
+      if (m.status !== 'approved') throw fail('not-approved');
+      if (!Array.isArray(messages)) throw fail('bad-request');
+      let clean = messages.slice(-12).map(x => ({ role: x && x.role === 'assistant' ? 'assistant' : 'user', content: String((x && x.content) || '').trim().slice(0, 2000) })).filter(x => x.content);
+      while (clean.length > 1 && clean.reduce((n, x) => n + x.content.length, 0) > 6000) clean = clean.slice(1);
+      if (!clean.length || clean[clean.length - 1].role !== 'user') throw fail('bad-request');
+      if (navigator.onLine === false) throw fail('offline');
+      let out;
+      try { out = await call('POST', '/coach', { messages: clean }); }
+      catch (e) { throw fail(e.status === 404 ? 'not-deployed' : e.status === 401 || e.status === 403 ? 'not-allowed' : e.status === 429 ? 'busy' : e.status ? 'server' : 'offline', e.status); }
+      const reply = out && typeof out.reply === 'string' ? out.reply.trim().slice(0, 4000) : '';
+      if (!reply) throw fail('empty');
+      return { reply };
+    },
     on(cb) { if (typeof cb === 'function') listeners.push(cb); },
     flush, paint, _keys: keys
   };

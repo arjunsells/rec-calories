@@ -1,0 +1,85 @@
+/* CHAD v13b · coach13.css: the Coach chat sheet, its 48px entry button in Today's date bar and its Settings row.
+   Dreamnalot: DM Sans throughout, ONE yellow 48px button (Send), everything else quiet. Tokens from theme13.css, so light
+   and dark both work. Full height, safe-area aware, follows the keyboard (coach13.js sizes it to the visual viewport). */
+
+/* Entry: a quiet 48px icon button next to the gear. */
+.c13-open{ appearance:none; border:0; margin:0; padding:0; flex:none; width:48px; height:48px; border-radius:24px; display:grid; place-items:center;
+  color:var(--ch-text); background:var(--ch-surface); box-shadow:inset 0 0 0 1px var(--ch-line); cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation }
+.c13-open:focus-visible,.c13 :focus-visible{ outline:3px solid var(--ch-text); outline-offset:2px }
+.c13-open:active{ transform:scale(.92) }
+.c13-row__sub{ margin-left:auto; color:var(--ch-muted); font-size:15px; line-height:20px }
+
+/* The sheet. */
+html.c13-on,html.c13-on body{ overflow:hidden }
+.c13{ position:fixed; inset:0; margin:0; padding:0; border:0; width:100%; max-width:100%; height:100%; height:100dvh; max-height:none; overflow:hidden;
+  background:var(--ch-bg); color:var(--ch-text); font:400 16px/22px "DM Sans",var(--ch-font,system-ui),sans-serif; box-sizing:border-box }
+.c13[open]{ display:flex; flex-direction:column }
+.c13::backdrop{ background:var(--ch-dim) }
+.c13 *,.c13 *::before,.c13 *::after{ box-sizing:border-box }
+.c13__sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap }
+
+.c13__head{ flex:none; display:flex; align-items:center; gap:8px; padding:calc(env(safe-area-inset-top,0px) + 8px) calc(16px + env(safe-area-inset-right,0px)) 8px calc(16px + env(safe-area-inset-left,0px));
+  border-bottom:1px solid var(--ch-line) }
+.c13__titles{ flex:1; min-width:0 }
+.c13__title{ margin:0; font:650 20px/24px "DM Sans",var(--ch-font,system-ui),sans-serif; letter-spacing:-.01em }
+.c13__title:focus{ outline:none }
+.c13__who{ margin:0; font-size:13px; line-height:18px; color:var(--ch-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.c13__quiet{ appearance:none; border:0; margin:0; min-height:44px; min-width:44px; padding:0 12px; border-radius:13px; background:transparent; color:var(--ch-muted);
+  font:600 15px/20px "DM Sans",var(--ch-font,system-ui),sans-serif; cursor:pointer; -webkit-tap-highlight-color:transparent }
+.c13__close{ appearance:none; border:0; margin:0; padding:0; flex:none; width:44px; height:44px; border-radius:22px; display:grid; place-items:center; background:var(--ch-fill); color:var(--ch-text); cursor:pointer; -webkit-tap-highlight-color:transparent }
+
+/* Online opt-in: one switch, one plain sentence. */
+.c13__ai{ flex:none; padding:8px calc(16px + env(safe-area-inset-right,0px)) 8px calc(16px + env(safe-area-inset-left,0px)); border-bottom:1px solid var(--ch-line) }
+.c13__switch{ position:relative; display:flex; align-items:center; gap:12px; min-height:44px; cursor:pointer; font-size:15px; line-height:20px; font-weight:600 }
+.c13__switch-t{ flex:1; min-width:0 }
+.c13__switch input{ position:absolute; right:0; top:50%; width:52px; height:32px; margin:-16px 0 0; opacity:0; cursor:pointer }
+.c13__knob{ position:relative; flex:none; width:52px; height:32px; border-radius:999px; background:var(--ch-fill-2); transition:background-color .16s ease; pointer-events:none }
+.c13__knob::after{ content:""; position:absolute; top:3px; left:3px; width:26px; height:26px; border-radius:50%; background:var(--ch-surface); box-shadow:0 1px 3px rgba(0,0,0,.25); transition:transform .16s ease }
+.c13__switch input:checked + .c13__knob{ background:var(--ch-ink) }
+.c13__switch input:checked + .c13__knob::after{ transform:translateX(20px); background:var(--ch-on-ink) }
+.c13__switch input:focus-visible + .c13__knob{ outline:3px solid var(--ch-text); outline-offset:2px }
+.c13__note{ margin:0; font-size:13px; line-height:18px; color:var(--ch-muted) }
+
+/* Messages. */
+.c13__log{ flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;
+  display:flex; flex-direction:column; gap:8px; padding:12px calc(16px + env(safe-area-inset-right,0px)) 12px calc(16px + env(safe-area-inset-left,0px)) }
+.c13__log:focus-visible{ outline-offset:-3px }
+.c13__msg{ max-width:88%; min-width:0; display:grid; gap:8px; padding:8px 12px; border-radius:18px; overflow-wrap:anywhere }
+.c13__msg--me{ align-self:flex-end; background:var(--ch-fill-2); border-bottom-right-radius:6px }
+.c13__msg--coach{ align-self:flex-start; background:var(--ch-surface); box-shadow:inset 0 0 0 1px var(--ch-line); border-bottom-left-radius:6px }
+.c13__text{ margin:0; font-size:16px; line-height:22px; white-space:pre-wrap }
+.c13__acts{ display:flex; flex-wrap:wrap; gap:8px }
+.c13__opt,.c13__act,.c13__link{ appearance:none; margin:0; min-height:44px; min-width:44px; padding:0 14px; border-radius:13px; border:1px solid var(--ch-line); background:var(--ch-bg); color:var(--ch-text);
+  font:600 15px/20px "DM Sans",var(--ch-font,system-ui),sans-serif; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; text-align:left; max-width:100% }
+.c13__act{ background:var(--ch-fill-2); border-color:transparent }
+.c13__opt--danger{ border-color:currentColor }
+.c13__link{ border-color:transparent; background:transparent; text-decoration:underline; text-underline-offset:3px; padding:0 4px }
+.c13__opt:disabled,.c13__act:disabled{ opacity:.45; cursor:default }
+.c13__mini{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; width:100% }
+.c13__num{ flex:1 1 80px; min-width:0; min-height:44px; padding:8px 12px; border-radius:13px; border:1px solid var(--ch-line); background:var(--ch-bg); color:var(--ch-text); font:400 16px/22px "DM Sans",var(--ch-font,system-ui),sans-serif }
+.c13__thinking{ align-self:flex-start; margin:0; padding:8px 12px; font-size:15px; color:var(--ch-muted) }
+.c13__empty{ margin:auto 0; padding:24px 8px; text-align:center; color:var(--ch-muted) }
+.c13__empty-t{ margin:0 0 8px; font-size:17px; line-height:22px; font-weight:650; color:var(--ch-text) }
+.c13__empty-s{ margin:0; font-size:14px; line-height:20px }
+
+/* Status bar (Clear chat confirm + its Undo, storage notes). */
+.c13__bar{ flex:none; display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 calc(16px + env(safe-area-inset-right,0px)) 8px calc(16px + env(safe-area-inset-left,0px)); padding:8px 12px;
+  border-radius:14px; background:var(--ch-surface); box-shadow:inset 0 0 0 1px var(--ch-line); font-size:14px; line-height:20px }
+.c13__bar[hidden]{ display:none }
+.c13__bar-t{ flex:1 1 160px; min-width:0 }
+
+/* Suggestions + composer. */
+.c13__chips{ flex:none; display:flex; flex-wrap:wrap; gap:8px; padding:0 calc(16px + env(safe-area-inset-right,0px)) 8px calc(16px + env(safe-area-inset-left,0px)) }
+.c13__chip{ appearance:none; margin:0; min-height:44px; padding:0 12px; border-radius:999px; border:1px solid var(--ch-line); background:var(--ch-surface); color:var(--ch-text);
+  font:600 14px/18px "DM Sans",var(--ch-font,system-ui),sans-serif; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation; max-width:100% }
+.c13__chip--add{ border-style:dashed }
+.c13__composer{ flex:none; display:flex; align-items:flex-end; gap:8px; padding:8px calc(16px + env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px));
+  border-top:1px solid var(--ch-line); background:var(--ch-bg) }
+.c13__input{ flex:1; min-width:0; min-height:48px; max-height:132px; resize:none; padding:12px 14px; border-radius:13px; border:1px solid var(--ch-line); background:var(--ch-surface); color:var(--ch-text);
+  font:400 16px/22px "DM Sans",var(--ch-font,system-ui),sans-serif; -webkit-appearance:none; appearance:none }
+.c13__input::placeholder{ color:var(--ch-muted) }
+.c13__input:focus{ outline:none; border-color:var(--ch-text) }
+.c13__send{ appearance:none; flex:none; margin:0; height:48px; min-width:72px; padding:0 18px; border:0; border-radius:13px; background:var(--ch-accent); color:var(--ch-on-accent); box-shadow:var(--ch-accent-edge,none);
+  font:700 16px/20px "DM Sans",var(--ch-font,system-ui),sans-serif; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation }
+.c13__send:active{ transform:scale(.97) }
+@media (prefers-reduced-motion:reduce){ .c13-open:active,.c13__send:active{ transform:none } .c13__knob,.c13__knob::after{ transition:none } }

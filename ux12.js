@@ -60,15 +60,18 @@
   }
 
   /* ---- toast: one line, one action, within thumb reach ---- */
-  // v13: while the first-run name pick (onboard13.js) covers the app, a toast (a setup link's "AI connected" with Undo)
-  // waits behind it, and its countdown starts again in full once a name is picked.
-  let toastLife = 6000;
-  const covered = () => document.documentElement.classList.contains('ob13-on');
-  function expireToast() { if (covered()) { undoTimer = setTimeout(expireToast, 500); return; } hideToast(); }
-  document.addEventListener('chad:profile', () => {
-    const bar = $('undo-toast'); if (!bar || bar.hidden) return;
-    clearTimeout(undoTimer); bar.hidden = true; void bar.offsetWidth; bar.hidden = false; undoTimer = setTimeout(expireToast, toastLife);
-  });
+  // v13: while a first-run screen covers the app (the name pick, onboard13.js, then the macro quiz, quiz13.js), a toast
+  // (a setup link's "AI connected" with Undo) waits behind it, and its countdown starts again in full once the app shows.
+  let toastLife = 6000, toastHeld = false;
+  const covered = () => { const c = document.documentElement.classList; return c.contains('ob13-on') || c.contains('q13-on'); };
+  function expireToast() {
+    if (covered()) { toastHeld = true; undoTimer = setTimeout(expireToast, 500); return; }
+    if (toastHeld) {                                  // the app just showed again: replay the entrance and the full countdown
+      toastHeld = false; const bar = $('undo-toast'); if (!bar || bar.hidden) return;
+      bar.hidden = true; void bar.offsetWidth; bar.hidden = false; undoTimer = setTimeout(expireToast, toastLife); return;
+    }
+    hideToast();
+  }
   function hideToast(instant) {
     const bar = $('undo-toast');
     clearTimeout(undoTimer); clearTimeout(leaveTimer); clearTimeout(armTimer);
@@ -95,7 +98,7 @@
     const life = options.life || 6000;
     bar.style.setProperty('--life', life / 1000 + 's');
     bar.hidden = true; void bar.offsetWidth; bar.hidden = false;          // restart the entrance and the countdown
-    toastLife = life; undoTimer = setTimeout(expireToast, life);
+    toastLife = life; toastHeld = false; undoTimer = setTimeout(expireToast, covered() ? 500 : life);
   }
 
   /* ---- sheets: one at a time ---- */

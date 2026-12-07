@@ -20,7 +20,7 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     await page.clock.install({ time: new Date(NOON) }); await page.goto('http://127.0.0.1:8090/'); assert.deepEqual(errors, [], 'boot errors');
     // Synthetic history: three days on the water goal, and a v9 day with a Dessert pick (a slot v10 to v12 no longer have).
     await page.evaluate(() => {
-      const s = JSON.parse(localStorage.getItem('rec-calories-v1')); s.customExtension = { keep: true };
+      const s = JSON.parse(localStorage.getItem('rec-calories-v1')); for (const k of ['plan13', 'phaseMode', 'customGoals', 'goalLog13']) delete s[k]; s.customExtension = { keep: true };   // a v12 journal (automatic phases) with history
       s.questsV5 = { '2026-11-21': { water: 5 }, '2026-11-22': { water: 3.5 }, '2026-11-23': { water: 4.5, picks: { E: 'S' }, extension: 'keep' } };
       s.entries = [{ id: 'synthetic-history', day: '2026-11-23', name: 'Synthetic historic meal', kcal: 400, protein: 30, extra: 'keep' }, { id: 'plan-2026-11-23-E', day: '2026-11-23', name: 'Honey cheesecake bowl', kcal: 368, protein: 45, carbs: 40.6, fat: 4.6, meal: 'Dessert', source: 'plan', planSlot: 'E' }];
       localStorage.setItem('rec-calories-v1', JSON.stringify(s)); localStorage.setItem('unrelated-fixture', 'preserve');

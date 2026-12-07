@@ -37,6 +37,9 @@
     root.querySelector('button')?.focus({ preventScroll: true });
   }
   const p = profile();
-  window.CHADProfile13 = { get: () => read() || held, name: id => (PEOPLE.find(x => x[0] === id) || [])[1] || null, people: PEOPLE.slice() };
+  // repick(): show the picker again (the quiz's Back on its first step). A new pick overwrites the local profile and
+  // dispatches 'chad:profile' again; nothing else changes.
+  const repick = () => { if (document.getElementById('onboard13')) return; document.documentElement.classList.add('ob13-on'); show(); };
+  window.CHADProfile13 = { get: () => read() || held, name: id => (PEOPLE.find(x => x[0] === id) || [])[1] || null, people: PEOPLE.slice(), repick };
   if (!p) { document.documentElement.classList.add('ob13-on'); if (document.body) show(); else addEventListener('DOMContentLoaded', show, { once: true }); }
 })();

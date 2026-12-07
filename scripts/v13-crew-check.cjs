@@ -108,7 +108,10 @@ async function browserChecks() {
     const page = await ctx.newPage();
     page.on('pageerror', e => errors.push(p.name + ': ' + e.message));
     await page.goto(appUrl);
-    if (/^m[1-3]$/.test(p.id)) await page.locator(`.ob13__pick[data-member=${p.id}]`).tap();   // first-run profile pick
+    if (/^m[1-3]$/.test(p.id)) {                                   // first-run profile pick, then Skip the v13b macro quiz that follows it
+      await page.locator(`.ob13__pick[data-member=${p.id}]`).tap();
+      await page.locator('#quiz13 .q13__skip').tap(); await page.locator('#quiz13').waitFor({ state: 'detached' });
+    }
     await page.evaluate(j => localStorage.setItem('rec-calories-v1', JSON.stringify(j)), journal(p));
     await page.reload();
     await page.waitForFunction(() => window.CHADApp && window.CHADCrew13);

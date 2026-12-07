@@ -4,7 +4,7 @@
 // Screens are drawn by quest12.js, Gym mode by gym11.js, the add-food sheet by builder11.js; navigation, sheets and
 // toasts live in ux12.js.
 (() => {
-  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
+  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13b', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
   const $ = id => document.getElementById(id);
   const M = () => window.CHADMotion;
   const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }), integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -14,7 +14,7 @@
   const valid = (n, min, max) => typeof n === 'number' && Number.isFinite(n) && n >= min && n <= max;
   const defaults = () => ({ schemaVersion: 5, journeyStartDate: '2026-10-08', target: 1900, proteinGoal: 220, carbsGoal: 150, fatGoal: 45, entries: [] });
   let state = defaults();
-  let storageReadable = true, celebrationTimer, messageTimer, detailsOpen = false;
+  let journalFound = false, storageReadable = true, celebrationTimer, messageTimer, detailsOpen = false;
   let currentDay = dayKey(), observedToday = dayKey(), currentBlock, shownDay = null, turned = false;
   const selectedKey = () => CHADUX?.dateKey() || dayKey();
   // The meal a plain entry is filed under (there is no breakfast in the plan): lunch until the gym window, then dinner.
@@ -56,6 +56,7 @@
       const raw = localStorage.getItem(KEY);
       storageReadable = true;
       if (!raw) return;
+      journalFound = true;
       const parsed = JSON.parse(raw);
       if (!parsed || !valid(parsed.target, 1, 50000) || !Array.isArray(parsed.entries)) throw new Error();
       const ids = new Set();
@@ -391,17 +392,39 @@
     const fields = { journeyStartDate, phaseMode: mode, target: v[0], proteinGoal: v[1], carbsGoal: v[2], fatGoal: v[3], customGoals: v, phaseMacros: ['cut', 'reset', 'bulk'].includes(mode) ? { ...state.phaseMacros, [mode]: v } : state.phaseMacros };
     const before = Object.fromEntries(Object.keys(fields).map(k => [k, state[k]]));
     if (Object.keys(fields).every(k => JSON.stringify(fields[k]) === JSON.stringify(before[k]))) return message('Settings saved.');
-    // v13: goals change from today on. Past days keep the goals they had (goalLog13 snapshots), so past results stand.
-    const GOAL_KEYS = ['phaseMode', 'target', 'proteinGoal', 'carbsGoal', 'fatGoal', 'customGoals', 'phaseMacros'];
-    if (GOAL_KEYS.some(k => JSON.stringify(fields[k]) !== JSON.stringify(before[k]))) {
-      const snap = src => Object.fromEntries(GOAL_KEYS.filter(k => src[k] !== undefined).map(k => [k, src[k]]));
-      const log = Array.isArray(state.goalLog13) && state.goalLog13.length ? state.goalLog13.slice() : [{ from: '2000-01-01', settings: snap(state) }];
-      const today = dayKey(), kept = log.filter(g => g.from !== today);
-      fields.goalLog13 = [...kept, { from: today, settings: snap({ ...state, ...fields }) }];
-      before.goalLog13 = state.goalLog13;
-    }
+    datedGoals(fields, before);
     change({ label: 'Settings saved', kind: 'save', forward: s => assign(s, fields), backward: s => assign(s, before), after: fillGoals });
   };
+  // v13: goals change from today on. Past days keep the goals they had (goalLog13 snapshots), so past results (and the
+  // Crew points worked out from them) stand. Shared by the Settings form and CHADApp.setGoals (quiz, phase plan).
+  // phaseEnds is part of every snapshot (resolved to the default ends when unset): an 'auto' day reads its ends from
+  // its own snapshot, so a later Phase dates edit can never change the goals of past days.
+  const GOAL_KEYS = ['phaseMode', 'target', 'proteinGoal', 'carbsGoal', 'fatGoal', 'customGoals', 'phaseMacros', 'phaseEnds'];
+  const DEFAULT_ENDS = ['2026-12-06', '2026-12-13', '2027-05-02'];   // as quest12.js phases
+  function datedGoals(fields, before) {
+    if (!GOAL_KEYS.some(k => k in fields && JSON.stringify(fields[k]) !== JSON.stringify(before[k]))) return;
+    const snap = src => ({ ...Object.fromEntries(GOAL_KEYS.filter(k => src[k] !== undefined).map(k => [k, src[k]])), phaseEnds: src.phaseEnds || DEFAULT_ENDS });
+    const log = Array.isArray(state.goalLog13) && state.goalLog13.length ? state.goalLog13.slice() : [{ from: '2000-01-01', settings: snap(state) }];
+    const today = dayKey(), kept = log.filter(g => g.from !== today);
+    fields.goalLog13 = [...kept, { from: today, settings: snap({ ...state, ...fields }) }];
+    before.goalLog13 = state.goalLog13;
+  }
+  // v13: set the daily targets [kcal, protein, carbs, fat] from today on, as Custom goals, with one Undo. `extra` holds
+  // other journal fields saved in the same step (e.g. quiz13, plan13). Returns false (and says why) on bad numbers or
+  // when the journal could not be saved.
+  function setGoals(v, opts = {}) {
+    v = Array.isArray(v) ? v.map(Number) : [];
+    if (v.length !== 4 || !valid(v[0], 1, 50000) || !v.slice(1).every(n => valid(n, 1, 5000))) { message('Check your goal numbers.', true); return false; }
+    const fields = { phaseMode: 'custom', target: v[0], proteinGoal: v[1], carbsGoal: v[2], fatGoal: v[3], customGoals: v, ...(opts.extra || {}) };
+    const before = Object.fromEntries(Object.keys(fields).map(k => [k, state[k]]));
+    datedGoals(fields, before);
+    return change({ label: opts.label || 'Targets saved', kind: 'save', toaster: opts.toaster, forward: s => assign(s, fields), backward: s => assign(s, before), after: fillGoals }) !== false;
+  }
+  // v13: save other journal fields (no goal change) with one Undo, e.g. a phase plan or a daily check-in.
+  function setFields(fields, opts = {}) {
+    const before = Object.fromEntries(Object.keys(fields).map(k => [k, state[k]]));
+    return change({ label: opts.label || 'Saved', kind: opts.kind || 'save', toaster: opts.toaster, forward: s => assign(s, fields), backward: s => assign(s, before), after: opts.after }) !== false;   // false: not saved (storage full)
+  }
 
   /* ---- the editable card: one for AI answers, barcodes and typing it in ---- */
   // Name, weight, kcal and P/C/F are all editable; one tap adds or logs. The weight scales energy and macros from
@@ -738,8 +761,12 @@
   }
   CHADUX?.setup({ stopScanner, render });
   // v13 bridge: the new modules (today13, gym13, crew13, mirror13) read the journal and make reversible changes here.
-  window.CHADApp = { state: () => state, change, save, render, totals, newId, defaultMeal, selectedKey, dayKey, assign, restoreAt, patchDay, shape, whole, message, showView, goals: key => CHADQuest.goals(state, key), gotoItems: () => gotoItems(state), logEntries, storageReadable: () => storageReadable };
-  read(); render(); fillGoals(); aiStatus(); if (storageReadable) save(state);
+  window.CHADApp = { state: () => state, change, setGoals, setFields, save, render, totals, newId, defaultMeal, selectedKey, dayKey, assign, restoreAt, patchDay, shape, whole, message, showView, goals: key => CHADQuest.goals(state, key), gotoItems: () => gotoItems(state), logEntries, storageReadable: () => storageReadable };
+  read();
+  // v13 legacy pin (plan13.js), once, in the same step as the read: before anything is drawn or saved, so the save below
+  // writes it with appVersion and every later open finds plan13 and leaves the journal byte for byte as it was.
+  if (storageReadable) { try { const pinned = window.CHADPlan13?.pin?.(state, dayKey(), { existing: journalFound }); if (pinned) state = pinned; } catch (err) { console.error('plan13 pin', err); } }
+  render(); fillGoals(); aiStatus(); if (storageReadable) save(state);
   window.CHADGym?.resume();                                        // a workout left open comes straight back
   // A setup link may open the app, or arrive in a tab that is already open. It is wiped from the address bar before
   // anything else happens, then saved: a quiet "AI connected" toast, with Undo.

@@ -205,10 +205,14 @@ const { serve, launch, watch, saved, IPHONE, NOON } = require('./harness.cjs');
     await reversible('weigh-in', async () => { await page.locator('#local-weight').fill('70.4'); await page.locator('#local-weight').dispatchEvent('change'); }, j => assert.equal(j.questsV5[key].weight, 70.4));   // synthetic
     await reversible('goals', async () => { await page.locator('#daily-target').fill('2100'); await tap(page.locator('#settings-form button')); }, j => assert.equal(j.target, 2100));
     assert.equal(await page.locator('#daily-target').inputValue(), '1900', 'the form shows the restored goal');
-    await reversible('phase dates', async () => { await page.locator('#phase-end-0').fill('2026-12-01'); await tap(page.getByRole('button', { name: 'Save phase dates' })); }, j => assert.equal(j.phaseEnds[0], '2026-12-01'));
+    // v13: the old Phase dates form gives way to the phase plan (dates never switch targets by themselves).
+    assert.equal(await page.locator('#phase-settings').isVisible(), false, 'Phase dates replaced by the phase plan');
     await page.locator('#close-settings').tap();
     // A Reset add-on (a Reset-phase day), in Quick log.
     await page.clock.setFixedTime(new Date('2026-12-08T12:00:00+09:30')); await page.reload();
+    // v13: Cut's review date has passed; Reset starts with one tap on Today, with Undo (and its add-ons come with it).
+    await reversible('phase review: Start Reset', () => tap(page.getByRole('button', { name: 'Start Reset' })), j => assert.deepEqual(j.customGoals, [2700, 200, 320, 70]));
+    await tap(page.getByRole('button', { name: 'Start Reset' })); await page.waitForTimeout(450);
     await reversible('add-on', () => tap(page.locator('#quick [data-addon=shake]')), j => assert.ok(j.entries.some(e => e.id === 'addon-2026-12-08-shake')));
     await page.clock.setFixedTime(new Date(NOON)); await page.reload();
     console.log('PASS v12 every Undo path (' + paths.length + '): ' + paths.join(', ') + ' — exact journal, streaks and (hidden) score back each time; Redo exact; Undo again exact. Not changes: the hero tap (eaten mode) and Done on an untouched logged food write nothing (byte-identical journal, no toast, the Undo on screen kept); renaming only keeps 182.2 kcal / 12.35 g exact and adds no portion. Water is the #water12 card, never the thing to do now.');

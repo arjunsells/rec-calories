@@ -142,16 +142,27 @@ const shots = process.env.CHAD_SHOTS || path.join(os.tmpdir(), 'chad-v12-regress
     assert.ok(waterGoals.some(v => v.endsWith('/ 3.5'))); assert.ok(waterGoals.some(v => v.endsWith('/ 5')), 'Sunday 3.5 L, Saturday 5 L');
     await page.screenshot({ path: path.join(shots, 'progress-dark.png') });
 
-    // Phases: Reset and Bulk change the goals on the hero and the macro cards and bring their add-ons to Quick log; one
-    // tap each. (v11 showed the goal in the line's details, #target-label; v12 shows it on the hero when eaten is shown.)
-    for (const [date, hint, goal] of [['2026-12-01T12:00:00+09:30', 'Cut · 5d left', ['1,900', '220', '150', '45']], ['2026-12-08T12:00:00+09:30', 'Reset · 5d left', ['2,700', '200', '320', '70']], ['2026-12-14T12:00:00+09:30', 'Bulk · 139d left', ['3,000', '200', '370', '80']]]) {
-      const phase = hint.split(' ')[0];
-      await page.clock.setFixedTime(new Date(date)); await page.reload(); await tab('today');
-      assert.deepEqual(await page.evaluate(() => ['remaining', 'protein-left', 'carbs-left', 'fat-left', 'phase-line'].map(id => document.getElementById(id).textContent)), [...goal, hint], phase + ' goals, all left (nothing eaten yet)');
-      assert.deepEqual(await focal(), [goal[1] + 'g', goal[0] + ' kcal left'], phase + ' goals on the v13 focal card');
-      await page.locator('#left-line').click(); assert.equal(await page.locator('#phase-line').textContent(), 'of ' + goal[0] + ' kcal', phase + ' goal'); await page.locator('#left-line').click();
-      assert.equal(await page.locator('#quick [data-addon]').count(), phase === 'Bulk' ? 3 : phase === 'Reset' ? 2 : 0, phase + ' add-ons');
-    }
+    // Phases (v13): the goals in force, their phase and its time left on the hero, the focal card and the macro cards, and
+    // that phase's add-ons in Quick log. A review date never switches targets by itself: Today asks, one tap starts the
+    // next phase from that day on, and earlier days keep their goals. (v12 switched Cut -> Reset -> Bulk by date.)
+    const CUT = ['1,900', '220', '150', '45'], RESET = ['2,700', '200', '320', '70'], BULK = ['3,000', '200', '370', '80'];
+    const review = () => page.evaluate(() => { const c = document.getElementById('plan13-review'); return c && !c.hidden ? c.dataset.kind + ': ' + c.textContent : ''; });
+    const inForce = async (goal, hint, addons, what) => {
+      assert.deepEqual(await page.evaluate(() => ['remaining', 'protein-left', 'carbs-left', 'fat-left', 'phase-line'].map(id => document.getElementById(id).textContent)), [...goal, hint], what + ' goals, all left (nothing eaten yet)');
+      assert.deepEqual(await focal(), [goal[1] + 'g', goal[0] + ' kcal left'], what + ' goals on the v13 focal card');
+      await page.locator('#left-line').click(); assert.equal(await page.locator('#phase-line').textContent(), 'of ' + goal[0] + ' kcal', what + ' goal'); await page.locator('#left-line').click();
+      assert.equal(await page.locator('#quick [data-addon]').count(), addons, what + ' add-ons');
+    };
+    const day = async iso => { await page.clock.setFixedTime(new Date(iso + 'T12:00:00+09:30')); await page.reload(); await tab('today'); };
+    const goalsOn = days => page.evaluate(days => days.map(d => CHADApp.goals(d).target), days);
+    await day('2026-12-01'); await inForce(CUT, 'Cut · 5d left', 0, 'Cut'); assert.equal(await review(), '', 'no card mid-phase');
+    await day('2026-12-08'); await inForce(CUT, 'Cut · review due', 0, 'Cut after its review date');
+    assert.match(await review(), /^review: .*Start Reset/, 'Today asks before Reset targets apply');
+    await page.getByRole('button', { name: 'Start Reset' }).click(); await inForce(RESET, 'Reset · 6d left', 2, 'Reset');
+    assert.deepEqual(await goalsOn(['2026-11-30', '2026-12-07', '2026-12-08']), [1900, 1900, 2700], 'Reset from that day on; earlier days keep Cut');
+    await day('2026-12-14'); await inForce(RESET, 'Reset · last day', 2, 'Reset on its review date');
+    await page.getByRole('button', { name: 'Start Bulk' }).click(); await inForce(BULK, 'Bulk · 140d left', 3, 'Bulk');
+    assert.deepEqual(await goalsOn(['2026-12-07', '2026-12-13', '2026-12-14']), [1900, 2700, 3000], 'Bulk from that day on; earlier days kept');
     await page.locator('#quick [data-addon=shake]').click(); assert.equal((await saved(page)).entries.at(-1).source, 'addon'); assert.equal(await page.locator('#quick [data-addon=shake]').getAttribute('aria-pressed'), 'true');
     await page.waitForTimeout(420); await page.locator('#quick [data-addon=shake]').click(); assert.equal((await saved(page)).entries.some(e => e.id === 'addon-2026-12-14-shake'), false, 'a second tap takes it off');
     // A deload week: the Gym tab says so, and 3 sets become 2.

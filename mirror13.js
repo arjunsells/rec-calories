@@ -192,6 +192,7 @@
       try { await idbPut(day, rec); } catch (e) { kept = false; }
       setSkip(null);
       if (kept) await load(true); else { setMine(day, rec); err = 'Could not save the photo on this phone. It counts for now.'; }
+      if (kept) try { await window.CHADCheckin13?.dropDay?.(day); } catch (e) { }   // one photo per day: no second copy in checkin13
       sync(day, { status: 'entered', score: s.score, method: METHOD, category: s.category });
       const again = prev && prev.status === 'entered';
       toast((again ? 'Shot replaced. Score ' : 'Shot entered. Score ') + s.score + '.', again ? () => restore(day, prev) : () => withdraw(true));
@@ -291,5 +292,7 @@
   document.addEventListener('chad:view', hook); document.addEventListener('chad:render', hook);
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', refresh, { once: true }); else refresh();
 
-  window.CHADMirror13 = { METHOD, day: dayKey, scorePixels, scoreFile, caption, result: () => result(dayKey()), refresh, render, withdraw: () => withdraw(false), skip, take, categories: CATS };
+  // Read-only: does this phone have an entered Mirror shot for that day? Resolves to a boolean (checkin13 uses it).
+  const hasShot = day => idbGet(day).then(r => !!(r && r.status === 'entered'), () => false);
+  window.CHADMirror13 = { METHOD, day: dayKey, hasShot, scorePixels, scoreFile, caption, result: () => result(dayKey()), refresh, render, withdraw: () => withdraw(false), skip, take, categories: CATS };
 })();

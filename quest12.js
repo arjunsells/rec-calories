@@ -217,6 +217,10 @@
       button('ch-btn ch-btn--block' + (selected ? '' : ' ch-btn--gold'), () => { window.CHADUX.closeSheets(); pick(slot, tier); }, label)]);
   }
   function phaseHint(state, key) {
+    // v13: with a phase plan, the phase whose targets are in force (not the calendar): 'Cut · 5d left', 'Cut · last day',
+    // 'Cut · review due' until the member taps Start on Today.
+    const planned = state.phaseMode === 'custom' && window.CHADPlan13?.hint?.(state, key);
+    if (planned) return planned;
     if (state.phaseMode === 'custom') return 'Custom goals';
     const p = phase(state, key);
     if (phases.some(x => x[0] === state.phaseMode)) return p[1];
@@ -553,7 +557,10 @@
   }
   // Quick log: the favourites, one tap each (again for a second one), Reset/Bulk add-ons, and + Food for anything else.
   function quickBlock(state, key) {
-    const box = el('section', 'ch-quick'), row = el('div', 'ch-quick__row'), p = phase(state, key);
+    const box = el('section', 'ch-quick'), row = el('div', 'ch-quick__row');
+    // v13: add-ons follow the phase whose targets are in force (Reset and Maintain: the Reset ones), not the calendar.
+    const P13 = window.CHADPlan13, held = state.plan13 && state.phaseMode === 'custom' && P13?.inForceAt ? P13.inForceAt(state, key) : undefined;
+    const p = held === undefined ? phase(state, key) : held ? (phases.find(x => x[0] === (held.kind === 'maintain' ? 'reset' : held.kind)) || phases[0]) : ['none', 'No phase'];
     box.id = 'quick'; box.append(el('h2', 'ch-eyebrow ch-quick__h', 'Quick log'), row);
     for (const fav of window.CHADFavourites || []) {
       const n = state.entries.filter(e => e.day === key && e.fav === fav.id).length;
@@ -787,7 +794,8 @@
       const submit = el('button', 'secondary ch-btn ch-btn--block', 'Save phase dates');
       form.append(el('h2', 'ch-list-h', 'Phase dates'), list, el('p', 'ch-list-f', 'After Bulk ends, Bulk goals continue. A manual phase or custom goals above override these dates.'), submit);
       form.onsubmit = e => {
-        e.preventDefault(); const ends = inputs.map(i => i.value);
+        e.preventDefault(); if (current.plan13) return;   // v13: a phase plan replaces these dates (no date switching without a tap)
+        const ends = inputs.map(i => i.value);
         if (ends[0] >= ends[1] || ends[1] >= ends[2]) { inputs[1].setCustomValidity('Dates must be in order.'); inputs[1].reportValidity(); return; }
         const before = current.phaseEnds;
         if (JSON.stringify(before) === JSON.stringify(ends)) return api.message('Phase dates unchanged.');
@@ -816,6 +824,10 @@
     const seg = $('theme-mode'); seg.style.setProperty('--i', ['system', 'light', 'dark'].indexOf(theme)); [...seg.children].forEach(b => b.setAttribute('aria-pressed', String(b.dataset.themeOption === theme)));
     $('sound-toggle').checked = !!state.arcadeSound; $('haptics-toggle').checked = state.haptics !== false;
     (state.phaseEnds || phases.map(p => p[2])).forEach((v, i) => { const input = $('phase-end-' + i); if (document.activeElement !== input) input.value = v; });
+    // v13: once a phase plan exists (plan13.js pins every journal), the old date schedule and 'Automatic' are hidden:
+    // targets change only through a tap on Today, never by date.
+    $('phase-settings').hidden = !!state.plan13;
+    const autoOpt = $('phase').querySelector('option[value="auto"]'); if (autoOpt) autoOpt.hidden = autoOpt.disabled = !!state.plan13;
     if (document.activeElement !== $('local-weight')) $('local-weight').value = d.weight ?? '';
     if (document.activeElement !== $('water-amount')) $('water-amount').value = d.water || 0;
     $('weight-date').textContent = shortDate(key); $('missed-day').checked = !!d.missed;

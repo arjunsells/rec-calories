@@ -1,7 +1,7 @@
 // Real v12i -> v13 service-worker upgrade in Chrome, on one origin: the path the owner's installed v12i phone takes.
 // v12i (commit a67e8ad, read from Git) is served first and its worker installed; the synthetic populated v12i journal
 // (scripts/fixtures13) is seeded; then the same port serves the working tree (v13) and the update is triggered.
-// Asserts: the v13 worker activates and controls the page; 'rec-calories-shell-v13' holds exactly the v13 SHELL with
+// Asserts: the v13 worker activates and controls the page; 'rec-calories-shell-v13b' holds exactly the v13 SHELL with
 // the v13 bytes and the v12i cache is gone; the page that opened during the deploy is wholly v12i and reloads itself once
 // into a wholly v13 page (never old and new scripts together); journal entries and day totals unchanged, every
 // pre-existing storage key kept with an identical value, journal fields only added, never changed or removed; no
@@ -16,7 +16,7 @@ const { V12I, gitFile, fixture, dayTotals } = require('./harness13.cjs');
 const PORT = 8193, ORIGIN = 'http://127.0.0.1:' + PORT + '/', OLD = 'rec-calories-shell-v12i', NOW = '2026-12-06T13:00:00+09:30';   // the fixture's last day, so Today has food
 const oldCache = (String(gitFile(V12I, 'sw.js')).match(/const CACHE = '([^']+)'/) || [])[1];
 assert.equal(oldCache, OLD, 'commit ' + V12I + ' is the shipped v12i worker');
-assert.equal(CACHE, 'rec-calories-shell-v13');
+assert.equal(CACHE, 'rec-calories-shell-v13b');
 
 // One origin, one port; `source` decides which release answers (the deploy is the switch).
 let source = 'v12i';

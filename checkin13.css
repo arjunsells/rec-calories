@@ -1,0 +1,58 @@
+/* CHAD v13: checkin13.css. Today's check-in block under the water card: done chips, three one-tap check-ins and the
+   optional private photo. Quiet controls only (Today keeps its one yellow button on the focal card). Tokens: theme13. */
+.ci13{ display:grid; gap:12px; padding:16px; border-radius:20px; background:var(--ch-surface); border:1px solid var(--ch-line); color:var(--ch-text); font-family:"DM Sans",var(--ch-font,system-ui),sans-serif; min-width:0 }
+.ci13__body{ display:grid; gap:12px; min-width:0 }
+.ci13__head{ display:flex; align-items:baseline; justify-content:space-between; gap:12px }
+.ci13__eyebrow{ margin:0; font-size:12px; line-height:16px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--ch-muted) }
+.ci13__count{ font-size:13px; line-height:16px; font-weight:600; color:var(--ch-muted); font-variant-numeric:tabular-nums; white-space:nowrap }
+.ci13__top{ display:grid; gap:4px }
+.ci13__sub{ margin:0; font-size:15px; line-height:20px; font-weight:650; color:var(--ch-text) }
+
+/* Done list: read-only, from real data, so it must not look tappable. Not yet = plain muted text (no border, no fill);
+   done = a soft fill, text colour and a check mark. The controls below are the only things to press. */
+.ci13__chips{ list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px 8px }
+.ci13__chip{ display:flex; align-items:center; gap:4px; min-height:32px; padding:4px 12px; border:0; border-radius:10px; background:transparent; color:var(--ch-muted); font-size:14px; line-height:18px; min-width:0 }
+.ci13__chip.is-done{ background:var(--ch-fill-2); color:var(--ch-text); font-weight:600 }
+.ci13__emoji{ flex:none; font-size:16px; line-height:1 }
+.ci13__chip .ci13__emoji{ margin-right:4px }
+.ci13__chip:not(.is-done) .ci13__emoji{ opacity:.6 }
+.ci13__label{ flex:1; min-width:0; overflow-wrap:anywhere }
+.ci13__mark{ flex:none; font-weight:800; font-size:15px; line-height:1 }
+.ci13__sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); clip-path:inset(50%); white-space:nowrap }
+
+/* One-tap check-ins: quiet toggles, 56 tall, 8 apart. */
+.ci13__btns{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px }
+.ci13__btn{ position:relative; appearance:none; border:1px solid transparent; margin:0; min-height:56px; min-width:44px; padding:8px 4px; border-radius:13px; background:var(--ch-fill); color:var(--ch-text);
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; font:600 14px/18px "DM Sans",var(--ch-font,system-ui),sans-serif; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation }
+.ci13__btn .ci13__emoji{ font-size:20px }
+.ci13__btnlabel{ text-align:center; overflow-wrap:anywhere }
+.ci13__btn.is-on{ background:var(--ch-fill-2); border-color:var(--ch-text) }
+.ci13__tick{ position:absolute; top:4px; right:8px; font-size:14px; font-weight:800; line-height:16px }
+
+/* The private photo. */
+.ci13__photo{ display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; padding-top:12px; border-top:1px solid var(--ch-line); min-width:0 }
+.ci13__thumb{ flex:none; width:56px; height:56px; border-radius:13px; object-fit:cover; background:var(--ch-fill) }
+.ci13__pemoji{ flex:none; width:44px; height:44px; display:grid; place-items:center; font-size:20px; border-radius:13px; background:var(--ch-fill) }
+.ci13__pwords{ flex:1; min-width:0; display:grid; gap:4px }
+.ci13__ptitle{ font-size:15px; line-height:20px; font-weight:650 }
+.ci13__pnote{ font-size:13px; line-height:18px; color:var(--ch-muted) }
+.ci13__pacts{ display:flex; flex-wrap:wrap; gap:8px; margin-top:4px }
+.ci13__pbtn{ appearance:none; border:0; margin:0; min-height:44px; min-width:44px; padding:0 16px; border-radius:13px; background:var(--ch-fill); color:var(--ch-text);
+  font:600 15px/20px "DM Sans",var(--ch-font,system-ui),sans-serif; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; -webkit-tap-highlight-color:transparent; touch-action:manipulation }
+.ci13__pbtn--go{ min-height:48px; background:var(--ch-fill-2) }
+.ci13__pbtn--link{ background:none; padding:0 12px; color:var(--ch-muted); text-decoration:underline; text-underline-offset:3px }
+.ci13__pbtn[disabled]{ opacity:.6; cursor:default }
+.ci13__file{ display:none }
+.ci13__err{ margin:0; font-size:14px; line-height:18px; font-weight:600; color:var(--ch-text) }
+.ci13__err::before{ content:"\26A0\FE0F  " }
+
+.ci13__btn:focus-visible,.ci13__pbtn:focus-visible{ outline:3px solid var(--ch-text); outline-offset:2px }
+
+@media (prefers-reduced-motion:no-preference){
+  .ci13__btn,.ci13__pbtn{ transition:transform .12s, background-color .16s }
+  .ci13__btn:active,.ci13__pbtn:active{ transform:scale(.97) }
+}
+@media (max-width:370px){
+  .ci13{ padding:12px }
+  .ci13__chip{ padding:4px 8px; gap:4px; font-size:13px }
+}
