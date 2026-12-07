@@ -123,8 +123,11 @@
       if (!m) return reply(400, { error: 'unknown-member' });
       if (dev) return reply(200, { device: dev });
       const hasOwner = all.some(d => d.owner);   // any owner row, whatever its status, locks the seat for good
-      if (all.filter(d => d.status === 'pending').length >= 10) return reply(429, { error: 'too-many-pending' });
-      const owner = m.id === 'm1' && !hasOwner; // first claim of m1 locks ownership
+      const owner = m.id === 'm1' && !hasOwner;
+      if (owner && store.authorizeOwner && !(await store.authorizeOwner(data.ownerInvite))) {
+        return reply(403, { error: 'owner-invite-required' });
+      }
+      if (!owner && all.filter(d => d.status === 'pending').length >= 10) return reply(429, { error: 'too-many-pending' });
       const row = { id: auth.deviceId, key: auth.key, memberId: m.id, status: owner ? 'approved' : 'pending', owner, at: new Date(now).toISOString() };
       await store.putDevice(row);
       return reply(200, { device: row });

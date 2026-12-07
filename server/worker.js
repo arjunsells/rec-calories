@@ -2,8 +2,13 @@
 // Bundle with crewcore13.js (wrangler resolves the import). Binding: env.DB (D1). Var: env.ALLOWED_ORIGIN (the app origin).
 import core from '../crewcore13.js';
 
-function d1Store(db) {
+function d1Store(db, inviteDigest) {
   return {
+    async authorizeOwner(invite) {
+      if (!inviteDigest || typeof invite !== "string" || !/^[0-9a-f]{64}$/.test(invite)) return false;
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(invite));
+      return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("") === inviteDigest;
+    },
     async members() { return (await db.prepare('SELECT id, name, owner FROM members ORDER BY sort').all()).results.map(m => ({ id: m.id, name: m.name, owner: !!m.owner })); },
     async seenNonce(nonce, ts) {
       await db.prepare('DELETE FROM nonces WHERE ts < ?').bind(Date.now() - 10 * 60 * 1000).run();
@@ -43,7 +48,7 @@ export default {
     const body = request.method === 'GET' || request.method === 'OPTIONS' ? '' : await request.text();
     if (body.length > 64000) return new Response('{"error":"too-large"}', { status: 413, headers: cors });
     try {
-      const out = await core.handle(d1Store(env.DB), { method: request.method, path: url.pathname, headers: request.headers, body });
+      const out = await core.handle(d1Store(env.DB, env.OWNER_INVITE_DIGEST), { method: request.method, path: url.pathname, headers: request.headers, body });
       return new Response(out.body == null ? null : JSON.stringify(out.body), { status: out.status, headers: Object.assign({ 'content-type': 'application/json', 'cache-control': 'no-store' }, cors) });
     } catch (err) {
       return new Response('{"error":"server"}', { status: 500, headers: cors });
