@@ -1,2 +1,231 @@
 'use strict';
-// CHAD v13: crew13.js (stub)
+// CHAD v13: crew13.js — "Who's ahead this week?" Standings + private, signed, offline-first sync.
+// Only {memberId, day, logged, proteinHit} leaves the device. Logging never waits on the network.
+(function () {
+  const C = window.CHADCrewCore;
+  if (!C) return;
+  const ENDPOINT = String(window.CHAD_CREW_ENDPOINT || '').replace(/\/$/, '');
+  const K = { me: 'chad.crew13.me', pushed: 'chad.crew13.pushed', outbox: 'chad.crew13.outbox', board: 'chad.crew13.board', synced: 'chad.crew13.synced', jwk: 'chad.crew13.jwk' };
+  const read = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+  const listeners = [];
+  let mine = {}, lastBoard = read(K.board, null), flushing = null, online = true, choosing = false;
+
+  const today = () => (window.CHADQuest && CHADQuest.dayKey ? CHADQuest.dayKey() : C.darwinDay());
+  const memberName = id => ((lastBoard && lastBoard.members) || C.MEMBERS).concat(C.MEMBERS).find(m => m.id === id)?.name || 'You';
+
+  /* ---- device key: non-extractable ECDSA P-256 in IndexedDB; JWK fallback only if IDB fails ---- */
+  let keysP = null;
+  function idb(mode, fn) {
+    return new Promise((res, rej) => {
+      const open = indexedDB.open('chad-crew13', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('keys');
+      open.onerror = () => rej(open.error);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('keys', mode), req = fn(tx.objectStore('keys'));
+        tx.oncomplete = () => { res(req && req.result); open.result.close(); };
+        tx.onerror = () => rej(tx.error);
+      };
+    });
+  }
+  function keys() {
+    if (keysP) return keysP;
+    keysP = (async () => {
+      try {
+        const got = await idb('readonly', s => s.get('device'));
+        if (got && got.privateKey) return got;
+        const pair = await crypto.subtle.generateKey(C.ALG, false, ['sign', 'verify']);
+        await idb('readwrite', s => s.put({ privateKey: pair.privateKey, publicKey: pair.publicKey }, 'device'));
+        return pair;
+      } catch (err) {
+        const saved = read(K.jwk, null);
+        if (saved) return { privateKey: await crypto.subtle.importKey('jwk', saved.priv, C.ALG, false, ['sign']), publicKey: await crypto.subtle.importKey('jwk', saved.pub, C.ALG, true, ['verify']) };
+        const pair = await crypto.subtle.generateKey(C.ALG, true, ['sign', 'verify']);
+        write(K.jwk, { priv: await crypto.subtle.exportKey('jwk', pair.privateKey), pub: await crypto.subtle.exportKey('jwk', pair.publicKey) });
+        return pair;
+      }
+    })();
+    return keysP;
+  }
+  async function call(method, path, data) {
+    const body = data ? JSON.stringify(data) : '';
+    const headers = Object.assign({ 'content-type': 'application/json' }, await C.sign(await keys(), method, path, body));
+    const res = await fetch(ENDPOINT + path, { method, headers, body: method === 'GET' ? undefined : body, cache: 'no-store' });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) { const e = new Error(out.error || 'http ' + res.status); e.status = res.status; throw e; }
+    return out;
+  }
+
+  /* ---- results from my own journal -> outbox (state-based, idempotent) ---- */
+  function computeMine(state) {
+    const app = window.CHADApp, goals = app && app.goals ? app.goals : () => ({ proteinGoal: state.proteinGoal || 0 });
+    mine = C.results(state, today(), goals);
+    const me = read(K.me, null);
+    if (!me) return;
+    const pushed = read(K.pushed, {}), outbox = read(K.outbox, {});
+    let changed = false;
+    Object.keys(mine).forEach(day => {
+      const r = mine[day], p = pushed[day] || { logged: false, proteinHit: false }, q = outbox[day];
+      const target = q || p;
+      if (target.logged === r.logged && target.proteinHit === r.proteinHit) return;
+      if (!q && p.logged === r.logged && p.proteinHit === r.proteinHit) return;
+      outbox[day] = { memberId: me.memberId, day, logged: r.logged, proteinHit: r.proteinHit, ver: Date.now() };
+      changed = true;
+    });
+    if (changed) write(K.outbox, outbox);
+  }
+  async function flush() {
+    if (!ENDPOINT) return;
+    if (flushing) return flushing;
+    flushing = (async () => {
+      await null; // always settle after the assignment below
+      const me = read(K.me, null);
+      try {
+        if (me && me.status === 'approved') {
+          const outbox = read(K.outbox, {}), rows = Object.values(outbox).filter(r => r.memberId === me.memberId);
+          if (rows.length) {
+            await call('POST', '/results', { rows });
+            const pushed = read(K.pushed, {}), now = read(K.outbox, {});
+            rows.forEach(r => { pushed[r.day] = { logged: r.logged, proteinHit: r.proteinHit }; if (now[r.day] && now[r.day].ver === r.ver) delete now[r.day]; });
+            write(K.pushed, pushed); write(K.outbox, now);
+          }
+        }
+        if (me) {
+          const b = await call('GET', '/board');
+          const was = me.status;
+          if (b.me) { me.status = b.me.status; me.owner = b.me.owner; write(K.me, me); }
+          lastBoard = b; write(K.board, b); write(K.synced, Date.now());
+          if (was !== 'approved' && me.status === 'approved' && Object.keys(read(K.outbox, {})).length) setTimeout(flush, 0);
+        }
+        online = true;
+      } catch (err) { online = !!err.status; }
+      finally { flushing = null; paint(); emit(); }
+    })();
+    return flushing;
+  }
+
+  /* ---- join + approve ---- */
+  async function join(memberId) {
+    const me = { memberId, status: ENDPOINT ? 'pending' : 'local' };
+    write(K.me, me); write(K.pushed, read(K.pushed, {}));
+    choosing = false;
+    if (ENDPOINT) {
+      try { const r = await call('POST', '/join', { memberId }); me.status = r.device.status; me.owner = !!r.device.owner; write(K.me, me); }
+      catch (err) { online = !!err.status; }
+    }
+    computeMine(window.CHADApp ? CHADApp.state() : { entries: [] });
+    paint();
+    flush();
+  }
+  async function approve(deviceId, reject) {
+    try { await call('POST', '/approve', { deviceId, reject: !!reject }); } catch (err) { msg('Could not approve. Try again.', true); }
+    flush();
+  }
+  function msg(t, err) { if (window.CHADApp && CHADApp.message) CHADApp.message(t, err); }
+
+  /* ---- UI ---- */
+  const h = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+  function ago(ts) {
+    if (!ts) return '';
+    const m = Math.round((Date.now() - ts) / 60000);
+    return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : Math.round(m / 60) + ' h ago';
+  }
+  function boardRows() {
+    const me = read(K.me, null), day = today();
+    if (ENDPOINT && lastBoard && lastBoard.results && me && me.status === 'approved') {
+      const rows = lastBoard.results.filter(r => r.memberId !== me.memberId);
+      Object.keys(mine).forEach(d => rows.push(Object.assign({ memberId: me.memberId, day: d }, mine[d]))); // my latest, even before sync
+      return C.board(lastBoard.members.filter(m => m.joined !== false), rows, day);
+    }
+    const prof = window.CHADProfile13?.get();   // the local profile names this phone before it joins
+    const self = { id: me ? me.memberId : (prof ? prof.memberId : 'me'), name: me ? memberName(me.memberId) : (prof ? window.CHADProfile13.name(prof.memberId) : 'You') };
+    return C.board([self], Object.keys(mine).map(d => Object.assign({ memberId: self.id, day: d }, mine[d])), day);
+  }
+  function paint() {
+    const page = document.getElementById('crew-page');
+    if (!page) return;
+    const me = read(K.me, null), mirror = document.getElementById('mirror13');
+    const wrap = h('div', 'cw');
+    wrap.append(h('p', 'cw-week', C.weekLabel(today())));
+    const list = h('ol', 'cw-board');
+    list.setAttribute('aria-label', 'Standings this week');
+    boardRows().forEach(r => {
+      const li = h('li', 'cw-row' + (me && r.memberId === me.memberId ? ' is-me' : ''));
+      const rank = h('span', 'cw-rank', (r.tied ? '=' : '') + r.rank);
+      rank.setAttribute('aria-label', (r.tied ? 'Tied ' : 'Rank ') + r.rank);
+      const who = h('span', 'cw-who');
+      who.append(h('span', 'cw-name', r.name), h('span', 'cw-streak', r.streak ? r.streak + '-day streak' : 'No streak yet'));
+      const pts = h('span', 'cw-pts', String(r.points));
+      pts.setAttribute('aria-label', r.points + ' points');
+      li.append(rank, who, pts);
+      list.append(li);
+    });
+    wrap.append(list);
+    wrap.append(h('p', 'cw-rule', '1 pt for logging food · 1 pt for hitting protein'));
+
+    if (lastBoard && lastBoard.pending && lastBoard.pending.length && me && me.owner) {
+      const sec = h('div', 'cw-pending');
+      sec.append(h('p', 'cw-label', 'Waiting for you'));
+      lastBoard.pending.forEach(p => {
+        const row = h('div', 'cw-prow');
+        row.append(h('span', 'cw-pname', memberName(p.memberId) + ' wants to join'));
+        const ok = h('button', 'cw-approve', 'Approve'); ok.type = 'button'; ok.dataset.device = p.deviceId;
+        ok.addEventListener('click', () => approve(p.deviceId));
+        row.append(ok);
+        sec.append(row);
+      });
+      wrap.append(sec);
+    }
+
+    if (!me) {
+      if (choosing) {
+        const pick = h('div', 'cw-pick');
+        pick.append(h('p', 'cw-label', 'Who are you?'));
+        C.MEMBERS.filter(m => !m.slot).forEach(m => {
+          const b = h('button', 'cw-who-btn', m.name); b.type = 'button'; b.dataset.member = m.id;
+          b.addEventListener('click', () => join(m.id));
+          pick.append(b);
+        });
+        const cancel = h('button', 'cw-link', 'Not now'); cancel.type = 'button';
+        cancel.addEventListener('click', () => { choosing = false; paint(); });
+        pick.append(cancel);
+        wrap.append(pick);
+      } else {
+        const b = h('button', 'cw-join', 'Join Crew'); b.type = 'button';
+        // v13 onboarding: this phone's local profile (picked once) is the claim. It grants nothing until approved.
+        b.addEventListener('click', () => { const prof = window.CHADProfile13?.get(); if (prof) join(prof.memberId); else { choosing = true; paint(); } });
+        wrap.append(b);
+      }
+    }
+    let status = '';
+    if (!ENDPOINT) status = 'Crew sync not switched on yet';
+    else if (me && me.status === 'pending') status = 'Waiting for Arjunsells to approve';
+    else if (me && me.status === 'rejected') status = 'Not approved for this Crew';
+    else if (me && !online) status = 'Offline · will sync';
+    else if (me) status = read(K.synced, 0) ? 'Synced ' + ago(read(K.synced, 0)) : 'Syncing…';
+    if (status) wrap.append(h('p', 'cw-sync', status));
+    page.replaceChildren(wrap, mirror || Object.assign(h('div'), { id: 'mirror13' }));
+  }
+  function emit() { listeners.forEach(cb => { try { cb(lastBoard); } catch (e) { console.error(e); } }); }
+
+  document.addEventListener('chad:render', ev => {
+    try { computeMine((ev.detail && ev.detail.state) || { entries: [] }); } catch (err) { console.error(err); }
+    if (!document.getElementById('crew')?.hidden) paint();
+    flush(); // fire-and-forget; never blocks logging
+  });
+  document.addEventListener('chad:view', ev => { if (ev.detail && ev.detail.id === 'crew') { paint(); flush(); } });
+  window.addEventListener('online', () => flush());
+  window.addEventListener('offline', () => { online = false; paint(); });
+  setInterval(() => { if (!document.hidden) flush(); }, 60000);
+
+  window.CHADCrew13 = {
+    me() { const m = read(K.me, null); return m ? { memberId: m.memberId, name: memberName(m.memberId), status: m.status } : null; },
+    async putPhoto(day, photo) {
+      if (!ENDPOINT || !read(K.me, null)) return false;
+      try { await call('POST', '/photo', { day, status: photo.status, score: photo.score, method: photo.method, ver: Date.now() }); flush(); return true; } catch (err) { return false; }
+    },
+    board() { return lastBoard ? Object.assign({}, lastBoard, { rows: boardRows() }) : { rows: boardRows() }; },
+    on(cb) { if (typeof cb === 'function') listeners.push(cb); },
+    flush, paint, _keys: keys
+  };
+})();

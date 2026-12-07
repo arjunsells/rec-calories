@@ -179,9 +179,9 @@ for (const [text, grams, expected] of [['1 cup (240 ml)', 240, '240 mL'], ['2 oz
 console.log('PASS: OFF serving/100g normalization, metric portions, brand, kJ conversion, scaling.');
 
 const html = fs.readFileSync('index.html', 'utf8'), sw = fs.readFileSync('sw.js', 'utf8'), css = fs.readFileSync('theme12.css', 'utf8');
-assert.match(html, /<title>\s*CHAD/); assert.match(html, /apple-mobile-web-app-title[^>]+CHAD/); assert.match(sw, /const CACHE = 'rec-calories-shell-v12i';/);
+assert.match(html, /<title>\s*CHAD/); assert.match(html, /apple-mobile-web-app-title[^>]+CHAD/); assert.match(sw, /const CACHE = 'rec-calories-shell-v13';/);
 const shell = [...sw.match(/^const SHELL = (.+);$/m)[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
-const runtime = ['index.html', 'theme12.css', 'icons8.js', 'motion8.js', 'charts8.js', 'game10.js', 'scan9.js', 'scan12.js', 'food9.js', 'plan11.js', 'train10.js', 'quest12.js', 'gym11.js', 'builder11.js', 'ux12.js', 'app12.js', 'fonts/press-start-2p.ttf', 'fonts/OFL.txt', 'vendor/zxing-browser.min.js', 'vendor/ZXING-LICENSE', 'vendor/README.md', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/mark.svg'];
+const runtime = ['index.html', 'theme12.css', 'icons8.js', 'motion8.js', 'charts8.js', 'game10.js', 'scan9.js', 'scan12.js', 'food9.js', 'plan11.js', 'train10.js', 'quest12.js', 'gym11.js', 'builder11.js', 'ux12.js', 'app12.js', 'fonts/press-start-2p.ttf', 'fonts/OFL.txt', 'vendor/zxing-browser.min.js', 'vendor/ZXING-LICENSE', 'vendor/README.md', 'manifest.webmanifest', 'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/mark.svg', 'theme13.css', 'today13.css', 'gym13.css', 'crew13.css', 'onboard13.css', 'onboard13.js', 'crewcore13.js', 'crew13.js', 'mirror13.js', 'today13.js', 'gym13.js', 'fonts/BebasNeue-Regular.woff2', 'fonts/DMSans.woff2', 'fonts/OFL-BebasNeue.txt', 'fonts/OFL-DMSans.txt', 'icons/dreamnalot-mark.png'];
 for (const file of runtime) { assert.ok(fs.existsSync(file), `${file} exists`); assert.ok(shell.includes(`./${file}`), `${file} cached`); }
 assert.deepEqual(shell.filter(f => f !== './').sort(), runtime.map(f => './' + f).sort(), 'the shell lists exactly the runtime files');
 // Every local script and stylesheet the page loads is in the offline shell, and nothing loads from another origin.
@@ -191,8 +191,8 @@ for (const gone of ['theme11.css', 'app11.js', 'ux11.js', 'quest11.js', 'theme10
 assert.ok(html.indexOf('./game10.js') < html.indexOf('./quest12.js')); assert.ok(html.indexOf('./food9.js') < html.indexOf('./app12.js')); assert.ok(html.indexOf('./motion8.js') < html.indexOf('./ux12.js')); assert.ok(html.indexOf('./scan9.js') < html.indexOf('./app12.js')); assert.ok(html.indexOf('./app12.js') < html.indexOf('./scan12.js'), 'scan12.js after the journal');
 assert.ok(html.indexOf('./plan11.js') < html.indexOf('./quest12.js') && html.indexOf('./train10.js') < html.indexOf('./quest12.js') && html.indexOf('./quest12.js') < html.indexOf('./gym11.js') && html.indexOf('./gym11.js') < html.indexOf('./builder11.js') && html.indexOf('./builder11.js') < html.indexOf('./ux12.js') && html.indexOf('./ux12.js') < html.indexOf('./app12.js'), 'the modules load in order');
 // Three tabs and the round + in the middle, Settings behind the gear, and none of what v11 took away.
-assert.deepEqual([...html.matchAll(/class="tab ch-tab"[^>]*data-view="([^"]+)"/g)].map(m => m[1]), ['today', 'training', 'history'], 'three tabs: Today, Gym, Progress');
-assert.deepEqual([...html.matchAll(/<span class="ch-tab__label">([^<]+)</g)].map(m => m[1]), ['Today', 'Gym', 'Progress']);
+assert.deepEqual([...html.matchAll(/class="tab ch-tab"[^>]*data-view="([^"]+)"/g)].map(m => m[1]), ['today', 'training', 'crew'], 'three tabs: Today, Gym, Crew');
+assert.deepEqual([...html.matchAll(/<span class="ch-tab__label">([^<]+)</g)].map(m => m[1]), ['Today', 'Gym', 'Crew']);
 assert.match(html, /id="open-settings"[^>]*aria-label="Settings"/); assert.match(html, /id="open-camera"[^>]*aria-label="Scan or add food"/); assert.match(html, /id="close-settings"/);
 for (const gone of ['today-scan', 'add-sheet', 'manual-sheet', 'level-up', 'quest-ring', 'quest-grade', 'activity-rings', 'week-strip', 'week-toggle', 'xp-total', 'level-disc', 'weekly-progress', 'past-entries']) assert.equal(html.includes(`id="${gone}"`), false, gone + ' is gone');
 assert.doesNotMatch(fs.readFileSync('quest12.js', 'utf8') + fs.readFileSync('app12.js', 'utf8') + fs.readFileSync('ux12.js', 'utf8') + fs.readFileSync('gym11.js', 'utf8') + fs.readFileSync('scan12.js', 'utf8'), /'\+' \+ \w+ \+ ' XP'|S rank|LEVEL|level-up/, 'no XP, rank or level on screen');
@@ -205,7 +205,7 @@ assert.equal(manifest.display, 'standalone');
 assert.match(html, /^<!doctype html>/i); assert.match(html, /apple-mobile-web-app-status-bar-style" content="black-translucent"/);
 assert.match(html, /theme-color" content="#FFFFFF" media="\(prefers-color-scheme: light\)"/);
 assert.match(html, /theme-color" content="#000000" media="\(prefers-color-scheme: dark\)"/);
-assert.equal(manifest.background_color, '#0A1326');
+assert.equal(manifest.background_color, '#060606');
 for (const size of ['192x192', '512x512']) assert.ok(manifest.icons.some(i => i.sizes === size && i.purpose === 'any'));
 assert.ok(manifest.icons.some(i => i.sizes === '512x512' && i.purpose === 'maskable'));
 // Icons: exact pixel size, 8-bit, and no alpha channel (colour type 2 = RGB, 3 = palette without tRNS) so they are full-bleed.
@@ -224,7 +224,7 @@ for (const file of ['index.html', 'plan11.js', 'train10.js', 'quest12.js', 'gym1
 // Nothing private or secret is shipped: no keys or tokens anywhere. The one personal host is the built-in proxy address,
 // once, in scan9.js (an address is not a secret; the token that unlocks it never ships). Tests use RECScan.DEFAULT_PROXY.
 // scripts/v12-secret-scan.cjs checks every tracked file more widely (setup links, PINs, body measurements, meds, photos).
-const shipped = [...fs.readdirSync('.').filter(f => /\.(js|html|css|webmanifest|md)$/.test(f) && !/^(CLAUDE-)?JOB|^AI-PROXY|^V\d+-PROGRESS/.test(f)), ...fs.readdirSync('docs').map(f => 'docs/' + f), ...fs.readdirSync('scripts').map(f => 'scripts/' + f), ...fs.readdirSync('icons').filter(f => f.endsWith('.svg')).map(f => 'icons/' + f)];
+const shipped = [...fs.readdirSync('.').filter(f => /\.(js|html|css|webmanifest|md)$/.test(f) && !/^(CLAUDE-)?JOB|^AI-PROXY|^V\d+-PROGRESS/.test(f)), ...fs.readdirSync('docs').map(f => 'docs/' + f), ...fs.readdirSync('scripts').filter(f => fs.statSync('scripts/' + f).isFile()).map(f => 'scripts/' + f), ...fs.readdirSync('icons').filter(f => f.endsWith('.svg')).map(f => 'icons/' + f)];
 const builtIn = new URL(scan.DEFAULT_PROXY).host;
 assert.match(scan.DEFAULT_PROXY, /^https:\/\//); assert.equal(fs.readFileSync('scan9.js', 'utf8').split(builtIn).length - 1, 1, 'the built-in proxy address is written once');
 for (const file of shipped) {

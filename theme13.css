@@ -1,1 +1,170 @@
-/* CHAD v13: theme13.css */
+/* ==========================================================================
+   CHAD v13 · theme13.css · Dreamnalot identity. Loads after theme12.css; overrides tokens and type only.
+   PALETTE  near-black #060606, warm white #F0EDE8. Yellow #FCE424 is the ONE accent: primary action only,
+            always with a #060606 label (16.4:1). On warm white it gets a dark 1px edge so the button reads.
+            Gold from v12 is retired: done / earned states use ink. Macro ring colours stay as v12.
+   TYPE     Bebas Neue (400 only, never synthesised bold) for short headlines and big numbers.
+            DM Sans for body and controls. Numbers are tabular everywhere.
+            Tokens for module CSS: --ch-font-display, --ch-font, --ch-font-num, --ch-accent, --ch-on-accent,
+            --ch-accent-edge. Utility: .ch-display (Bebas number/headline), .ch-tnum (tabular digits).
+   SURFACE  flat. 1px hairlines, no gradients, no resting shadows.
+   THEME    prefers-color-scheme, manual override <html data-theme="dark|light">. Dark tokens exist twice: edit both.
+   ========================================================================== */
+
+@font-face{
+  font-family:"Bebas Neue";
+  src:url("fonts/BebasNeue-Regular.woff2") format("woff2");
+  font-weight:400; font-style:normal; font-display:swap;
+}
+@font-face{
+  font-family:"DM Sans";
+  src:url("fonts/DMSans.woff2") format("woff2");
+  font-weight:400 700; font-style:normal; font-display:swap;
+}
+
+/* ---- tokens: light (warm white) ---- */
+:root{
+  --ch-font:"DM Sans",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  --ch-font-num:"DM Sans",-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  --ch-font-display:"Bebas Neue",Impact,"Arial Narrow",sans-serif;
+
+  --ch-bg:#F0EDE8; --ch-surface:#F8F6F2; --ch-surface-2:#E7E3DC;
+  --ch-fill:rgba(6,6,6,.06); --ch-fill-2:rgba(6,6,6,.11);
+  --ch-text:#060606; --ch-muted:#57524B; --ch-faint:#A29C93;     /* muted on bg 6.9:1, on surface 7.4:1 */
+  --ch-line:rgba(6,6,6,.12);
+  --ch-ink:#060606; --ch-on-ink:#F0EDE8;
+
+  --ch-accent:#FCE424; --ch-on-accent:#060606; --ch-accent-edge:inset 0 0 0 1px #060606;
+
+  /* gold retired: done, earned and tinted chrome are ink */
+  --ch-tint:#060606; --ch-tint-hi:#060606; --ch-on-tint:#F0EDE8;
+  --ch-gold:#060606; --ch-gold-hi:#57524B; --ch-gold-deep:#060606; --ch-gold-text:#060606;
+  --ch-done-1:#060606; --ch-done-2:#060606; --ch-on-done:#F0EDE8;
+  --ch-score:#57524B; --ch-score-2:#A29C93; --ch-score-ink:#060606;
+  --ch-tick-on-gold:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F0EDE8' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.6 12.7l4.2 4.2 8.6-9.3'/%3E%3C/svg%3E");
+
+  --ch-card-bg:var(--ch-surface); --ch-hero-bg:var(--ch-surface); --ch-page-glow:none;
+  --ch-material:rgba(240,237,232,.9); --ch-material-sheet:#F8F6F2; --ch-glass:rgba(248,246,242,.94);
+  --ch-glass-edge:inset 0 0 0 1px rgba(6,6,6,.12);
+  --ch-shadow:none; --ch-edge:inset 0 0 0 1px rgba(6,6,6,.1);
+  --ch-shadow-float:0 6px 20px rgba(6,6,6,.1);
+  --ch-shadow-lg:0 -6px 32px rgba(6,6,6,.14);
+  --ch-dim:rgba(6,6,6,.44); --ch-track:rgba(6,6,6,.09);
+  --ch-seg-thumb:#F8F6F2; --ch-toast-bg:#060606; --ch-toast-text:#F0EDE8;
+  --ch-radius:20px; --ch-radius-md:16px; --ch-radius-sm:12px;
+}
+
+/* ---- tokens: dark (near-black) ---- */
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --ch-bg:#060606; --ch-surface:#121212; --ch-surface-2:#1C1C1C;
+    --ch-fill:rgba(240,237,232,.07); --ch-fill-2:rgba(240,237,232,.13);
+    --ch-text:#F0EDE8; --ch-muted:#A9A39B; --ch-faint:#5E5A55;     /* muted on bg 8.1:1, on surface 7.2:1 */
+    --ch-line:rgba(240,237,232,.11);
+    --ch-ink:#F0EDE8; --ch-on-ink:#060606;
+    --ch-accent:#FCE424; --ch-on-accent:#060606; --ch-accent-edge:none;
+    --ch-tint:#F0EDE8; --ch-tint-hi:#F0EDE8; --ch-on-tint:#060606;
+    --ch-gold:#F0EDE8; --ch-gold-hi:#A9A39B; --ch-gold-deep:#F0EDE8; --ch-gold-text:#F0EDE8;
+    --ch-done-1:#F0EDE8; --ch-done-2:#F0EDE8; --ch-on-done:#060606;
+    --ch-score:#A9A39B; --ch-score-2:#5E5A55; --ch-score-ink:#F0EDE8;
+    --ch-tick-on-gold:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23060606' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.6 12.7l4.2 4.2 8.6-9.3'/%3E%3C/svg%3E");
+    --ch-kcal:#F0EDE8; --ch-kcal-2:#C9C4BC; --ch-kcal-ink:#F0EDE8;
+    --ch-card-bg:var(--ch-surface); --ch-hero-bg:var(--ch-surface); --ch-page-glow:none;
+    --ch-material:rgba(6,6,6,.88); --ch-material-sheet:#121212; --ch-glass:rgba(22,22,22,.94);
+    --ch-glass-edge:inset 0 0 0 1px rgba(240,237,232,.11);
+    --ch-shadow:none; --ch-edge:inset 0 0 0 1px rgba(240,237,232,.08);
+    --ch-shadow-float:0 8px 28px rgba(0,0,0,.6); --ch-shadow-lg:0 -6px 40px rgba(0,0,0,.8);
+    --ch-dim:rgba(0,0,0,.68); --ch-track:rgba(240,237,232,.12);
+    --ch-seg-thumb:rgba(240,237,232,.2); --ch-toast-bg:#1C1C1C; --ch-toast-text:#F0EDE8;
+  }
+}
+:root[data-theme="dark"]{
+  --ch-bg:#060606; --ch-surface:#121212; --ch-surface-2:#1C1C1C;
+  --ch-fill:rgba(240,237,232,.07); --ch-fill-2:rgba(240,237,232,.13);
+  --ch-text:#F0EDE8; --ch-muted:#A9A39B; --ch-faint:#5E5A55;
+  --ch-line:rgba(240,237,232,.11);
+  --ch-ink:#F0EDE8; --ch-on-ink:#060606;
+  --ch-accent:#FCE424; --ch-on-accent:#060606; --ch-accent-edge:none;
+  --ch-tint:#F0EDE8; --ch-tint-hi:#F0EDE8; --ch-on-tint:#060606;
+  --ch-gold:#F0EDE8; --ch-gold-hi:#A9A39B; --ch-gold-deep:#F0EDE8; --ch-gold-text:#F0EDE8;
+  --ch-done-1:#F0EDE8; --ch-done-2:#F0EDE8; --ch-on-done:#060606;
+  --ch-score:#A9A39B; --ch-score-2:#5E5A55; --ch-score-ink:#F0EDE8;
+  --ch-tick-on-gold:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23060606' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.6 12.7l4.2 4.2 8.6-9.3'/%3E%3C/svg%3E");
+  --ch-kcal:#F0EDE8; --ch-kcal-2:#C9C4BC; --ch-kcal-ink:#F0EDE8;
+  --ch-card-bg:var(--ch-surface); --ch-hero-bg:var(--ch-surface); --ch-page-glow:none;
+  --ch-material:rgba(6,6,6,.88); --ch-material-sheet:#121212; --ch-glass:rgba(22,22,22,.94);
+  --ch-glass-edge:inset 0 0 0 1px rgba(240,237,232,.11);
+  --ch-shadow:none; --ch-edge:inset 0 0 0 1px rgba(240,237,232,.08);
+  --ch-shadow-float:0 8px 28px rgba(0,0,0,.6); --ch-shadow-lg:0 -6px 40px rgba(0,0,0,.8);
+  --ch-dim:rgba(0,0,0,.68); --ch-track:rgba(240,237,232,.12);
+  --ch-seg-thumb:rgba(240,237,232,.2); --ch-toast-bg:#1C1C1C; --ch-toast-text:#F0EDE8;
+}
+
+/* ---- base type ---- */
+html,body{ font-family:var(--ch-font) }
+body{ font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased }
+.ch-app{ background:var(--ch-bg) }
+button,input,select,textarea{ font-family:var(--ch-font) }
+.ch-display{ font-family:var(--ch-font-display); font-weight:400; font-synthesis:none; letter-spacing:.01em; font-variant-numeric:tabular-nums; line-height:.95 }
+.ch-tnum{ font-variant-numeric:tabular-nums }
+main,.ch-view,.ch-view > *{ min-width:0 }
+
+/* ---- page titles: Bebas, modest ---- */
+.ch-datebar__day{ font:400 32px/34px var(--ch-font-display); font-synthesis:none; letter-spacing:.012em }
+.ch-datebar__day b{ font-weight:400; color:var(--ch-text) }
+.ch-datebar.is-scrolled .ch-datebar__day{ font-size:24px; line-height:28px }
+.ch-datebar__title .ch-eyebrow{ font-family:var(--ch-font); font-weight:500; letter-spacing:.02em }
+@media (max-width:359px){ .ch-datebar__day{ font-size:28px; line-height:30px } }
+
+/* ---- big numbers: Bebas, tabular, aligned ---- */
+.ch-hero__num{ font:400 clamp(60px,18vw,76px)/.9 var(--ch-font-display); font-synthesis:none; letter-spacing:.005em; font-variant-numeric:tabular-nums }
+.ch-macro__num{ font:400 30px/30px var(--ch-font-display); font-synthesis:none; letter-spacing:.01em; font-variant-numeric:tabular-nums }
+.ch-macro__num small{ font:500 13px/1 var(--ch-font); color:var(--ch-muted); margin-left:2px }
+.ch-chip--streak .ch-px{ font:400 20px/1 var(--ch-font-display); font-synthesis:none; letter-spacing:.02em }
+.ch-week__num,.ch-ing__kcal,.ch-ing__grams,.ch-saved__row small{ font-family:var(--ch-font); font-variant-numeric:tabular-nums }
+
+/* ---- flat surfaces: hairline, no lift, no gradient ---- */
+.ch-hero,.ch-macro,.ch-session,.ch-list,.ch-goto,.ch-planned,.ch-card,.ch-datebar__gear,.ch-chip--streak{ box-shadow:inset 0 0 0 1px var(--ch-line); background:var(--ch-surface) }
+.ch-hero{ border-radius:20px }
+.ch-macro{ border-radius:16px }
+.ch-goto,.ch-planned,.ch-session,.ch-list{ border-radius:20px }
+.ch-goto__row.is-done .ch-goto__tick{ background:var(--ch-ink); color:var(--ch-on-ink) }
+
+/* ---- the one accent: primary action ---- */
+.ch-btn--primary,.ch-btn.ch-btn--go{ background:var(--ch-accent); color:var(--ch-on-accent); box-shadow:var(--ch-accent-edge); font-weight:700 }
+.ch-btn--primary .ch-icon,.ch-btn--go .ch-icon{ color:var(--ch-on-accent) }
+.ch-datebar__done{ background:var(--ch-ink); color:var(--ch-on-ink); box-shadow:none }
+
+/* ---- tab bar: Today · Gym · Crew in one pill, the ink + at the right edge (right thumb). Yellow stays for each screen's own primary ---- */
+.ch-tabbar{
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 62px; gap:0;
+  background:var(--ch-glass); box-shadow:var(--ch-glass-edge),var(--ch-shadow-float);
+  -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
+}
+.ch-tabbar [data-view="today"]{ grid-column:1; grid-row:1 }
+.ch-tabbar [data-view="training"]{ grid-column:2; grid-row:1 }
+.ch-tabbar [data-view="crew"]{ grid-column:3; grid-row:1 }
+.ch-tabbar [data-view="history"]{ display:none }
+.ch-tab{ min-height:48px }
+.ch-tab__label{ font:600 11px/13px var(--ch-font); letter-spacing:.04em; text-transform:uppercase }
+.ch-tab[aria-current="page"]{ color:var(--ch-text) }
+.ch-tab[aria-current="page"] .ch-icon{ fill-opacity:.1 }
+.ch-tabbar::before{ background:var(--ch-fill-2) }
+.ch-camera-tab{
+  grid-column:4; grid-row:1; justify-self:end; align-self:center;
+  width:54px; height:54px; margin:0; border-radius:50%;
+  background:var(--ch-ink); color:var(--ch-on-ink); box-shadow:none;
+}
+.ch-camera-tab svg{ width:28px; height:28px }
+
+/* ---- focus: visible, ink ---- */
+:where(button,a,input,select,textarea,[tabindex]):focus-visible{ outline:2px solid var(--ch-text); outline-offset:2px }
+
+/* ---- Dreamnalot mark: a small signature, never a header ---- */
+.ch-dreamnalot{ display:block; height:24px; width:auto; max-width:110px; margin:8px auto 0 }
+.ch-dreamnalot--sm{ height:16px; max-width:74px; margin:0 }
+
+/* ---- reduced motion ---- */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{ animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; scroll-behavior:auto !important }
+}

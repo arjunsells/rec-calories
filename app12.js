@@ -4,7 +4,7 @@
 // Screens are drawn by quest12.js, Gym mode by gym11.js, the add-food sheet by builder11.js; navigation, sheets and
 // toasts live in ux12.js.
 (() => {
-  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v12i', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
+  const KEY = 'rec-calories-v1', SHELL = 'rec-calories-shell-v13', BACKUP = 'rec-calories-v11-backup', APP_VERSION = 12;
   const $ = id => document.getElementById(id);
   const M = () => window.CHADMotion;
   const oneDecimal = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 }), integer = new Intl.NumberFormat(undefined, { maximumFractionDigits: 0 });
@@ -355,7 +355,7 @@
     renderGoto();
     renderPlanned();
     window.CHADScan12?.render();
-    try { document.dispatchEvent(new CustomEvent('chad:render', { detail: { state, key: currentDay } })); } catch (err) { console.error(err); }   // v13 modules
+    if (typeof CustomEvent === 'function') try { document.dispatchEvent(new CustomEvent('chad:render', { detail: { state, key: currentDay } })); } catch (err) { console.error(err); }   // v13 modules
     for (const selector of restore) { const target = document.querySelector(selector); if (target) { target.focus({ preventScroll: true }); break; } }
   }
   // Log again: one more of a food already in the journal, on the day in view (Undo takes it back).
@@ -370,7 +370,7 @@
     CHADUX?.tab(id);
     if (before !== id) render();                                   // hidden tabs are not kept up to date: build this one now
     if (id === 'history') CHADQuest.paintCharts(before !== id);
-    document.dispatchEvent(new CustomEvent('chad:view', { detail: { id, before } }));
+    if (typeof CustomEvent === 'function') document.dispatchEvent(new CustomEvent('chad:view', { detail: { id, before } }));
     if (id === 'settings') { fillGoals(); aiStatus(); }
     window.scrollTo(0, 0);
     if (before && before !== id) { M()?.haptic('tap'); M()?.enter($(id)); }

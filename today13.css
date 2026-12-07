@@ -1,1 +1,86 @@
-/* CHAD v13: today13.css */
+/* CHAD v13: today13.css. Today's focal card: protein left first, the next meal and one yellow action. */
+:root{
+  --t13-display:var(--ch-font-display,"Bebas Neue"),"Bebas Neue","BebasNeue","DIN Condensed","Oswald","Arial Narrow",sans-serif;
+  --t13-body:"DM Sans",var(--ch-font,system-ui),system-ui,sans-serif;
+  --t13-yellow:#FCE424; --t13-on-yellow:#060606;
+  --t13-ink:#060606; --t13-paper:#F0EDE8;
+}
+#today13,#today13-more{ font-family:var(--t13-body); font-variant-numeric:tabular-nums; min-width:0 }
+
+/* The focal card: no gradient, no shadow. Protein left is the biggest thing on the screen. */
+.t13{ display:grid; gap:12px; padding:16px; border-radius:20px; background:var(--ch-surface); border:1px solid var(--ch-line); color:var(--ch-text) }
+.t13__eyebrow{ display:block; font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; color:var(--ch-muted); line-height:1.3 }
+.t13__focus{ display:grid; grid-template-columns:1fr auto; align-items:end; column-gap:12px }
+.t13__focus .t13__eyebrow{ grid-column:1 / -1 }
+.t13__big{ font-family:var(--t13-display); font-weight:400; font-size:88px; line-height:.86; letter-spacing:.005em; font-stretch:condensed; color:var(--ch-text) }
+.t13__big small{ font:500 24px/1 var(--t13-body); margin-left:4px; color:var(--ch-muted) }
+.t13__big--hit{ font-size:64px; line-height:.95 }
+.t13__kcal{ justify-self:end; text-align:right; font-size:14px; color:var(--ch-muted); padding-bottom:6px; white-space:nowrap }
+.t13__kcal b{ display:block; font-family:var(--t13-display); font-weight:400; font-size:32px; line-height:1; color:var(--ch-text) }
+
+.t13__next{ display:grid; gap:4px; padding-top:12px; border-top:1px solid var(--ch-line) }
+.t13__name{ font-size:17px; font-weight:650; line-height:1.3; overflow-wrap:anywhere }
+.t13__meta{ font-size:14px; color:var(--ch-muted) }
+.t13__meta b{ color:var(--ch-text); font-weight:650 }
+.t13__trade{ font-size:13px; color:var(--ch-muted) }
+.t13__log{ margin-top:8px; min-height:48px; width:100%; border:0; border-radius:13px; background:var(--t13-yellow); color:var(--t13-on-yellow); font:700 16px/1 var(--t13-body); letter-spacing:.01em; cursor:pointer; -webkit-tap-highlight-color:transparent; transition:transform .12s ease }
+.t13__log:active{ transform:scale(.98) }
+.t13__log:focus-visible,.t13w__save:focus-visible,.t13w__input:focus-visible{ outline:3px solid var(--ch-text); outline-offset:2px }
+.t13__quiet{ margin:0; font-size:13px; color:var(--ch-muted) }
+
+/* The old hero and macro cards become two slim rows under the focal card: rings kept, numbers small. */
+#first > #left-line.ch-hero{ min-height:0; padding:8px 12px 8px 16px; border-radius:14px; gap:12px }
+#first > #left-line .ch-hero__words{ display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; row-gap:0; min-width:0 }
+#first > #left-line .ch-hero__num{ font-size:24px; line-height:1.1 }
+#first > #left-line .ch-hero__label{ font-size:14px; font-weight:600 }
+#first > #left-line .ch-hero__sub{ flex-basis:100%; font-size:13px; margin:0 }
+#first > #left-line .ch-dial--hero{ --d:44px; --sw:9 }
+#first > #left-line .ch-dial--hero .ch-icon{ width:18px; height:18px }
+#first > #macros{ gap:8px }
+#first > #macros .ch-macro{ grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto; column-gap:4px; row-gap:2px; align-items:center; padding:8px 10px 8px 12px; border-radius:14px; min-height:0 }
+#first > #macros .ch-macro .ch-dial{ --d:28px; --sw:10; grid-row:1; grid-column:2; margin:0 }
+#first > #macros .ch-dial--sm .ch-glyph{ width:12px; height:12px }
+#first > #macros .ch-macro__num{ grid-row:1; grid-column:1; font-size:22px; line-height:24px }
+#first > #macros .ch-macro__label{ grid-row:2; grid-column:1 / -1; font-size:12px; line-height:1.3; white-space:nowrap }
+
+/* Weight + 7 days: one quiet block, not cards. */
+.t13more{ display:grid; gap:12px; padding:14px 16px; border-radius:18px; border:1px solid var(--ch-line); background:var(--ch-surface); color:var(--ch-text) }
+.t13w{ display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:8px; margin:0 }
+.t13w__label{ font-size:15px; font-weight:600 }
+.t13w__input{ min-height:44px; width:100%; min-width:0; box-sizing:border-box; padding:0 12px; border-radius:10px; border:1px solid var(--ch-line); background:var(--ch-surface-2,transparent); color:var(--ch-text); font:500 16px var(--t13-body); font-variant-numeric:tabular-nums; text-align:right }
+.t13w__save{ min-height:44px; min-width:72px; padding:0 14px; border-radius:10px; border:1px solid var(--ch-line); background:transparent; color:var(--ch-text); font:600 15px var(--t13-body); cursor:pointer }
+.t13s{ display:grid; gap:8px }
+.t13s__row{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; font-size:14px; color:var(--ch-muted) }
+.t13s__row b{ color:var(--ch-text); font-weight:650; font-variant-numeric:tabular-nums }
+.t13s__dots{ display:grid; grid-template-columns:repeat(7,1fr); gap:8px; padding:2px 0 4px }
+.t13s__dot{ height:10px; border-radius:999px; background:var(--ch-track) }
+.t13s__dot.is-logged{ background:var(--ch-fill-2) }
+.t13s__dot.is-hit{ background:var(--ch-protein) }
+
+/* Recently eaten gestures (scan12.js): swipe-left shows Delete underneath; a small visible Edit word. */
+.ch-recent__item.t13-swipe{ position:relative; overflow:hidden; touch-action:pan-y }
+.ch-recent__item.t13-swipe::before{ content:"Delete"; position:absolute; inset:0 0 0 auto; width:96px; display:flex; align-items:center; justify-content:center; background:var(--ch-red); color:#fff; font:700 14px var(--t13-body); border-radius:inherit; opacity:0; transition:opacity .12s }
+.ch-recent__item.t13-swipe.is-swiping::before{ opacity:1 }
+.ch-recent__item.t13-swipe > .ch-food{ position:relative; transition:transform .16s ease }
+.ch-recent__item.is-swiping > .ch-food{ transition:none }
+#recent12 .ch-food{ position:relative }
+.t13-edit{ position:absolute; right:16px; bottom:12px; font-size:13px; font-weight:600; color:var(--ch-muted); text-decoration:underline; text-underline-offset:2px; pointer-events:none }
+/* Names wrap to two lines instead of clipping at one. */
+#recent12 .ch-food__name{ white-space:normal; overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; text-overflow:clip; overflow-wrap:anywhere }
+.t13-amounts{ display:grid; grid-template-columns:repeat(4,1fr); gap:8px }
+.t13-amounts button{ min-height:48px; border-radius:13px; border:1px solid var(--ch-line); background:transparent; color:var(--ch-text); font:650 16px var(--t13-body); font-variant-numeric:tabular-nums }
+.t13-amounts button[aria-pressed="true"]{ background:var(--t13-yellow); color:var(--t13-on-yellow); border-color:transparent }
+.t13-amounts__hint{ margin:12px 0 0; font-size:13px; color:var(--ch-muted) }
+
+@media (prefers-reduced-motion:reduce){
+  .t13__log,.ch-recent__item.t13-swipe > .ch-food,.ch-recent__item.t13-swipe::before{ transition:none }
+}
+@media (max-width:360px){
+  .t13__big{ font-size:76px }
+  .t13__kcal b{ font-size:28px }
+}
+
+/* Integration (v13): one focal point. The focal card already says protein left and kcal left, so the old kcal hero
+   and the protein ring card would repeat them. Carbs and fat keep their rings, two across. */
+#first > #left-line, #macros > #protein-card { display: none; }
+#macros.ch-macro3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }

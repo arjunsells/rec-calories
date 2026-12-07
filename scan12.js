@@ -659,6 +659,62 @@
     else { box.classList.add('is-icon'); box.innerHTML = icon(glyphName || 'fork', 24); }
     return box;
   }
+  /* v13: Recently eaten gestures. Long-press (500 ms) opens amounts; swipe left deletes; both have Undo. A tap still
+     opens the card (with Delete), and a small visible "Edit" word says so. */
+  function gesture13(li, b, entry) {
+    const app = () => window.CHADApp;
+    li.classList.add('t13-swipe');
+    let x0 = 0, y0 = 0, dx = 0, timer = 0, mode = '', id = null;
+    const reset = () => { clearTimeout(timer); timer = 0; b.style.transform = ''; li.classList.remove('is-swiping'); id = null; };
+    const swallow = () => { const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; b.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => b.removeEventListener('click', stop, { capture: true }), 400); };
+    b.addEventListener('pointerdown', ev => {
+      if (ev.button && ev.button !== 0) return;
+      x0 = ev.clientX; y0 = ev.clientY; dx = 0; mode = ''; id = ev.pointerId;
+      timer = setTimeout(() => { timer = 0; mode = 'long'; swallow(); amounts13(entry); }, 500);
+    });
+    b.addEventListener('pointermove', ev => {
+      if (ev.pointerId !== id || mode === 'long') return;
+      const mx = ev.clientX - x0, my = ev.clientY - y0;
+      if (!mode && (Math.abs(mx) > 8 || Math.abs(my) > 8)) { clearTimeout(timer); timer = 0; mode = Math.abs(mx) > Math.abs(my) && mx < 0 ? 'swipe' : 'scroll'; }
+      if (mode === 'swipe') { dx = Math.min(0, mx); li.classList.add('is-swiping'); b.style.transform = 'translateX(' + Math.max(dx, -120) + 'px)'; }
+    });
+    const end = () => {
+      if (mode === 'swipe') { swallow(); if (dx < -80) { reset(); delete13(entry); return; } }
+      reset();
+    };
+    b.addEventListener('pointerup', end); b.addEventListener('pointercancel', reset); b.addEventListener('pointerleave', () => { if (mode !== 'swipe') { clearTimeout(timer); timer = 0; } });
+    b.addEventListener('contextmenu', ev => ev.preventDefault());
+    function delete13(e) {
+      const a = app(); if (!a) return;
+      const index = a.state().entries.findIndex(x => x.id === e.id); if (index < 0) return;
+      const had = a.state().entries[index];
+      a.change({ label: (had.name || 'Food') + ' deleted', day: had.day, kind: 'off',
+        forward: s => ({ ...s, entries: s.entries.filter(x => x.id !== had.id) }),
+        backward: s => ({ ...s, entries: s.entries.some(x => x.id === had.id) ? s.entries : a.restoreAt(s.entries, [{ e: had, i: index }]) }) });
+    }
+  }
+  // Amounts: 0.5x/1x/1.5x/2x of the amount first logged. One change, so one Undo restores the exact entry.
+  function amounts13(entry) {
+    const a = window.CHADApp; if (!a) return;
+    const cur = a.state().entries.find(x => x.id === entry.id); if (!cur) return;
+    const base = cur.base13 || { kcal: cur.kcal, protein: cur.protein || 0, carbs: cur.carbs || 0, fat: cur.fat || 0 }, now = cur.x13 || 1;
+    const row = el('div', 't13-amounts');
+    for (const x of [0.5, 1, 1.5, 2]) {
+      const btn = button(x + '×', () => {
+        U().closeSheets?.(); window.CHADUX?.closeSheets?.();
+        if (x === now) return;
+        const before = a.state().entries.find(y => y.id === entry.id); if (!before) return;
+        const after = { ...before, kcal: Math.round(base.kcal * x), protein: +(base.protein * x).toFixed(1), carbs: +(base.carbs * x).toFixed(1), fat: +(base.fat * x).toFixed(1), base13: base, x13: x };
+        if (x === 1) { delete after.base13; delete after.x13; }
+        const swap = (s, from, to) => ({ ...s, entries: s.entries.map(y => (y.id === from.id ? to : y)) });
+        a.change({ label: (before.name || 'Food') + ' · ' + x + '×', day: before.day, kind: 'save', forward: s => swap(s, before, after), backward: s => swap(s, after, before) });
+      }, '');
+      btn.setAttribute('aria-pressed', String(x === now));
+      row.append(btn);
+    }
+    const hint = el('p', 't13-amounts__hint', 'Scales ' + (cur.name || 'this food') + ' from ' + Math.round(base.kcal) + ' kcal.');
+    (window.CHADUX?.detail || U().detail)('Amount', [row, hint]);
+  }
   const glyphFor = e => e.source === 'favourite' || e.fav ? 'star' : e.source === 'barcode' ? 'barcode' : e.source === 'text' ? 'sparkles' : e.planSlot === 'D' ? 'moon' : e.planSlot === 'P' ? 'bolt' : 'fork';
   function render() {
     const list = $('recent12'); if (!list || !U()?.journal) return;
@@ -700,7 +756,7 @@
       for (const [key, letter] of [['protein', 'P'], ['carbs', 'C'], ['fat', 'F']]) { const m = el('span', 'ch-food__m ch-food__m--' + key); m.append(el('i', 'ch-glyph ch-glyph--' + key), round(e[key] || 0) + 'g'); m.setAttribute('aria-hidden', 'true'); pcf.append(m); }
       words.append(top, k, pcf);
       b.setAttribute('aria-label', `${e.name || 'Food'}${when ? ', ' + when : ''}, ${whole(e.kcal)} kcal, protein ${round(e.protein)} g, carbs ${round(e.carbs || 0)} g, fat ${round(e.fat || 0)} g. Edit`);
-      b.prepend(art(e, e.photoId, null, glyphFor(e))); b.append(words); li.append(b); rows.push(li);
+      b.prepend(art(e, e.photoId, null, glyphFor(e))); b.append(words, el('span', 't13-edit', 'Edit')); li.append(b); gesture13(li, b, e); rows.push(li);
     }
     if (!rows.length) { const li = el('li', 'ch-recent__empty'); li.innerHTML = icon('camera', 28); li.append(el('b', '', 'Nothing logged yet'), el('span', '', 'Tap + to snap your food, or log a meal above.')); rows.push(li); }
     list.replaceChildren(...rows);

@@ -18,12 +18,14 @@
     <script>
       // Paint the chosen theme before the first frame (no flash). Device-local preference only.
       try{var t=localStorage.getItem('rec-calories-theme');if(t!=='dark'&&t!=='light'&&t!=='system')t=(JSON.parse(localStorage.getItem('rec-calories-v1')||'{}')||{}).arcadeTheme;if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;}catch(e){}
+      try{if(!localStorage.getItem('chad.profile13')&&!localStorage.getItem('rec-calories-v1'))document.documentElement.classList.add('ob13-on');}catch(e){}
     </script>
     <link rel="stylesheet" href="./theme12.css">
     <link rel="stylesheet" href="./theme13.css">
     <link rel="stylesheet" href="./today13.css">
     <link rel="stylesheet" href="./gym13.css">
     <link rel="stylesheet" href="./crew13.css">
+    <link rel="stylesheet" href="./onboard13.css">
     <script src="./icons8.js" defer></script>
     <script src="./motion8.js" defer></script>
     <script src="./charts8.js" defer></script>
@@ -36,6 +38,7 @@
     <script src="./gym11.js" defer></script>
     <script src="./builder11.js" defer></script>
     <script src="./ux12.js" defer></script>
+    <script src="./onboard13.js" defer></script>
     <script src="./crewcore13.js" defer></script>
     <script src="./crew13.js" defer></script>
     <script src="./mirror13.js" defer></script>
@@ -213,7 +216,7 @@
           <p class="ch-list-f">Your journal lives on this device. A backup may hold private measurements; AI settings are never in it. Safari: Share → Add to Home Screen. <span id="offline-status">Preparing offline access…</span></p>
           <h2 class="ch-list-h">How it works</h2>
           <div id="help-settings" class="ch-list"></div>
-          <p class="ch-version">CHAD v12 · One day stronger.</p>
+          <p class="ch-version">CHAD v13 · One day stronger.</p>
         </section>
       </main>
       <div class="ch-dock-scrim" aria-hidden="true"></div>
