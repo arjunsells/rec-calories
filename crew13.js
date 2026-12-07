@@ -4,7 +4,8 @@
 (function () {
   const C = window.CHADCrewCore;
   if (!C) return;
-  const ENDPOINT = String(window.CHAD_CREW_ENDPOINT || '').replace(/\/$/, '');
+  const liveEndpoint = location.origin === 'https://arjunsells.github.io' ? 'https://chad-crew.rec-calories.workers.dev' : '';
+  const ENDPOINT = String(window.CHAD_CREW_ENDPOINT ?? liveEndpoint).replace(/\/$/, '');
   const inviteKey = 'chad.crew13.ownerInvite';
   const fragment = new URLSearchParams(location.hash.slice(1));
   let ownerInvite = fragment.get('owner-invite') || '';
